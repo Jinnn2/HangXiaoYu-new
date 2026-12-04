@@ -90,7 +90,8 @@ class Cluster:
         return r.stderr
 
     def sql(self, db: str, sql: str) -> str:
-        r = subprocess.run(self.psql_args(db) + ["-A", "-t", "-c", sql], capture_output=True, text=True,
+        # Windows 的 psql -c 参数可能按本地 ANSI 编码转换中文；经 UTF-8 stdin 发送。
+        r = subprocess.run(self.psql_args(db) + ["-A", "-t"], input=sql, capture_output=True, text=True,
                            encoding="utf-8", errors="replace", creationflags=NO_WINDOW)
         if r.returncode != 0:
             raise RuntimeError(r.stderr.strip())
@@ -103,6 +104,8 @@ class Cluster:
         assert p.stdin is not None
         p.stdin.write(script)
         p.stdin.close()
+        # communicate() 不应再次 flush 已关闭的输入管道。
+        p.stdin = None
         return p
 
 

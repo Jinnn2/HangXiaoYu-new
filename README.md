@@ -43,7 +43,7 @@ psql -U postgres -d hangxiaoyu -v ON_ERROR_STOP=1 -f db/09_seed.sql
 ```powershell
 cd backend
 python -m venv .venv
-.venv\Scripts\pip install -r requirements.txt
+.venv\Scripts\python -X utf8 -m pip install -r requirements.txt
 copy .env.example .env      # 然后编辑 .env，填数据库密码
 .venv\Scripts\uvicorn app.main:app --reload --port 8000
 ```
@@ -77,6 +77,14 @@ $env:HXY_TEST_ADMIN_URL = "postgresql://postgres:密码@127.0.0.1:5432/postgres"
 ```
 
 API 测试会新建（并覆盖）一个名为 `hxy_api_test` 的数据库。
+
+推荐使用隔离实例运行 API 测试（仓库根目录执行，不需要日常数据库密码）：
+
+```powershell
+backend\.venv\Scripts\python -X utf8 backend/run_isolated_tests.py
+```
+
+该入口临时使用本机端口 55432，运行后停止并清理实例。需要先安装 backend/requirements.txt 中的依赖。
 
 ## 当前状态
 

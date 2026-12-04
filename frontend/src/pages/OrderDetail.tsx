@@ -63,7 +63,7 @@ export default function OrderDetailPage() {
   else if (o.status === "PENDING_DELIVERY") banner = { tone: "from-sky-500 to-brand-600", icon: Truck, title: "积分已托管，等待卖家交付", text: seller ? `请在 ${deliverBy?.expired ? "（已超时）" : deliverBy?.text} 内完成当面交付并点击"已交付"。` : "付款已进入平台托管，卖家确认交付后进入待收货。" };
   else if (o.status === "PENDING_RECEIPT") banner = { tone: "from-indigo-500 to-violet-600", icon: PackageCheck, title: `待收货 · ${auto?.text ?? ""} 后自动完成`, text: buyer ? "收到商品后请确认收货；未收到请在自动完成前反馈。" : "买家确认收货或到期自动完成后，积分转入你的账户。" };
   else if (o.status === "UNDER_REVIEW") banner = { tone: "from-rose-500 to-pink-600", icon: AlertTriangle, title: `管理员核实中：${REVIEW_REASON[o.open_review_reason ?? ""] ?? ""}`, text: "核实期间暂停交付与自动结算，积分继续由平台托管。" };
-  else if (o.status === "COMPLETED") banner = { tone: "from-emerald-500 to-teal-600", icon: Check, title: "交易完成", text: o.completion_method === "AUTO" ? "交付 24 小时后系统自动确认收货。" : "买家已确认收货，积分已转给卖家。" };
+  else if (o.status === "COMPLETED") banner = { tone: "from-emerald-500 to-teal-600", icon: Check, title: "交易完成", text: o.completion_method === "AUTO" ? "自动完成期限已到，系统已结算给卖家。" : "买家已确认收货，积分已转给卖家。" };
   else banner = { tone: "from-slate-400 to-slate-500", icon: X, title: o.status === "PAYMENT_EXPIRED" ? "支付超时，订单已关闭" : "订单已取消", text: o.cancel_reason ? `原因：${REVIEW_REASON[o.cancel_reason] ?? o.cancel_reason}${o.paid_at ? "，托管积分已原额退回买家。" : "。"}` : "商品已重新开放购买。" };
   const BannerIcon = banner.icon;
 
@@ -118,7 +118,8 @@ export default function OrderDetailPage() {
             {buyer && o.status === "PENDING_RECEIPT" && (
               <>
                 <button className="btn-primary w-full py-3" disabled={!!busy} onClick={() => setConfirm({ action: "confirm", title: "确认收货", text: `确认后 ${o.price_snapshot_points} 积分将从托管转给卖家，此操作不可撤销。` })}><Check className="size-4" />确认收货</button>
-                <button className="btn-danger w-full" disabled={!!busy} onClick={() => setConfirm({ action: "not-received", title: "反馈未收到商品", text: "订单将暂停自动完成并交由管理员核实，积分继续托管。", danger: true })}><AlertTriangle className="size-4" />未收到商品</button>
+                <button className="btn-danger w-full" disabled={!!busy || !auto || auto.expired} onClick={() => setConfirm({ action: "not-received", title: "反馈未收到商品", text: "订单将暂停自动完成并交由管理员核实，积分继续托管。", danger: true })}><AlertTriangle className="size-4" />未收到商品</button>
+                {auto?.expired && <p className="text-xs text-slate-500">反馈期限已到，请刷新查看系统处理结果。</p>}
               </>
             )}
             {seller && o.status === "PENDING_DELIVERY" && (

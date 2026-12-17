@@ -27,15 +27,17 @@ BEGIN
     RAISE EXCEPTION 'FAIL: % —— 预期失败但执行成功', p_msg;
 END $$;
 
--- 对账：全部账户余额和为 0，且每个账户余额等于其流水之和。
+-- 对账：全部账户余额和为 0，每个账户余额等于其流水之和，每个平台账户余额等于其业务义务。
 CREATE FUNCTION hxy_test.books_balanced() RETURNS BOOLEAN
 LANGUAGE sql AS $$
-    SELECT balance_sum = 0 AND mismatched_accounts = 0 FROM hxy.v_platform_stats;
+    SELECT balance_sum = 0 AND mismatched_accounts = 0
+           AND NOT EXISTS (SELECT 1 FROM hxy.v_platform_reconciliation WHERE diff_points <> 0)
+      FROM hxy.v_platform_stats;
 $$;
 
 CREATE FUNCTION hxy_test.balance(p_user BIGINT) RETURNS BIGINT
 LANGUAGE sql AS $$
-    SELECT balance_points FROM hxy.point_account WHERE user_id = p_user;
+    SELECT balance_points FROM hxy.point_account WHERE user_id = p_user AND owner_type = 'USER';
 $$;
 
 -- 测试中模拟"时间已过去"：临时关闭订单状态机触发器后修改时间字段。

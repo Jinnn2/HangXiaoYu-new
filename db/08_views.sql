@@ -34,7 +34,8 @@ SELECT o.order_id, o.listing_id, l.title AS listing_title, l.image_url, c.name A
        (SELECT r.review_id FROM hxy.order_review r
          WHERE r.order_id = o.order_id AND r.resolved_at IS NULL) AS open_review_id,
        (SELECT r.reason FROM hxy.order_review r
-         WHERE r.order_id = o.order_id AND r.resolved_at IS NULL) AS open_review_reason
+         WHERE r.order_id = o.order_id AND r.resolved_at IS NULL) AS open_review_reason,
+       o.origin
   FROM hxy.trade_order o
   JOIN hxy.listing l ON l.listing_id = o.listing_id
   JOIN hxy.category c ON c.category_id = l.category_id
@@ -115,6 +116,34 @@ SELECT (SELECT COUNT(*) FROM hxy.app_user WHERE role = 'USER') AS user_count,
        (SELECT COUNT(*) FROM hxy.point_account a
          WHERE a.balance_points <> COALESCE((SELECT SUM(delta_points) FROM hxy.balance_ledger b
                                               WHERE b.account_id = a.account_id), 0)) AS mismatched_accounts;
+
+-- 平台账户对账：每个平台账户的账面余额都应等于一项由业务表独立算出的"义务"，差额必须为 0。
+-- 与 v_platform_stats 的两项检查互补：那两项证明"账记对了"，这一项证明"账与业务一致"。
+CREATE OR REPLACE VIEW hxy.v_platform_reconciliation AS
+WITH obligation (owner_type, obligation_points, rule) AS (
+    SELECT 'PLATFORM_ESCROW',
+           (SELECT COALESCE(SUM(price_snapshot_points), 0) FROM hxy.trade_order
+             WHERE status IN ('PENDING_DELIVERY', 'PENDING_RECEIPT', 'UNDER_REVIEW')),
+           '已付款、尚未结算或退款的订单价格快照之和'
+    UNION ALL
+    SELECT 'PLATFORM_AUCTION_HOLD', 0::BIGINT, '进行中拍卖的领先出价之和（拍卖模块接入）'
+    UNION ALL
+    SELECT 'PLATFORM_EXCHANGE_HOLD', 0::BIGINT, '未成交现货买单的冻结金额之和（交易所模块接入）'
+    UNION ALL
+    SELECT 'PLATFORM_INSURANCE', 0::BIGINT, '风险准备金注资减去穿仓补偿（期货模块接入）'
+    UNION ALL
+    SELECT 'PLATFORM_ISSUER',
+           -(SELECT COALESCE(SUM(b.delta_points), 0)
+               FROM hxy.balance_ledger b
+               JOIN hxy.point_transfer t ON t.transfer_id = b.transfer_id
+              WHERE t.event_type = 'GRANT' AND b.delta_points > 0),
+           '负的已发放积分总额'
+)
+SELECT a.account_id, a.owner_type, a.balance_points, o.obligation_points,
+       a.balance_points - o.obligation_points AS diff_points, o.rule
+  FROM hxy.point_account a
+  JOIN obligation o ON o.owner_type = a.owner_type
+ WHERE a.user_id IS NULL;
 
 -- =====================================================================
 -- 看板统计（只读函数）：个人看板与管理后台看板使用

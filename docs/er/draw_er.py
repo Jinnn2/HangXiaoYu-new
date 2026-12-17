@@ -154,7 +154,7 @@ def local_trade():
     d.link("O", "trigger", "1"); d.link("S", "trigger", "N", total=True)
     d.link("U", "earn", "1", via=[(260, 830)]); d.link("S", "earn", "N", total=True, via=[(1420, 830)])
     d.link("U", "handle", "1", via=[(260, 930)]); d.link("R", "handle", "N", via=[(1560, 190), (1560, 930)])
-    d.column("O", ["订单编号", "价格快照", "状态", "下单时间", "付款截止", "付款时间"], 740, 580, 44)
+    d.column("O", ["订单编号", "价格快照", "状态", "来源", "下单时间", "付款截止", "付款时间"], 740, 580, 44)
     d.column("O", ["交付时间", "自动完成时间", "完成时间", "完成方式", "取消时间", "取消原因"], 990, 580, 44, keys=0)
     d.column("R", ["核实编号", "原因", "原状态", "提交时间", "结论", "处理时间"], 1720, 190, 40)
     d.column("S", ["评分事件编号", "评分类型", "原因", "变动分值", "发生时间"], 1720, 570, 40)
@@ -162,33 +162,43 @@ def local_trade():
 
 
 def local_points():
-    d = Diagram(1500, 760, "局部 E-R 图（三）：积分账户与复式记账子系统")
+    d = Diagram(1580, 1000, "局部 E-R 图（三）：积分账户与复式记账子系统")
     d.entity("U", 250, 200, "用户")
     d.entity("O", 1250, 200, "订单")
     d.entity("A", 250, 530, "积分账户")
     d.entity("B", 750, 530, "积分流水")
     d.entity("T", 1250, 530, "积分转移")
+    d.entity("E", 1250, 800, "事件类型")
+    d.entity("RU", 750, 800, "记账规则", weak=True)
     d.relation("own", 250, 365, "拥有")
     d.relation("produce", 1250, 365, "产生")
     d.relation("post", 500, 530, "记入")
     d.relation("contain", 1000, 530, "包含")
-    d.link("U", "own", "1"); d.link("A", "own", "1")
+    d.relation("classify", 1250, 665, "归类")
+    d.relation("constrain", 1000, 800, "约束")
+    d.link("U", "own", "1"); d.link("A", "own", "N")
     d.link("O", "produce", "1"); d.link("T", "produce", "N")
     d.link("A", "post", "1"); d.link("B", "post", "N", total=True)
-    d.link("T", "contain", "1"); d.link("B", "contain", "2", total=True)
+    d.link("T", "contain", "1"); d.link("B", "contain", "N", total=True)
+    d.link("E", "classify", "1"); d.link("T", "classify", "N", total=True)
+    d.link("E", "constrain", "1"); d.link("RU", "constrain", "N", total=True)
     d.attr_at("U", "用户编号", 250, 105, key=True)
     d.attr_at("O", "订单编号", 1250, 105, key=True)
     d.row("A", ["账户编号", "账户类型", "余额"], 650, 250, 140)
     d.row("B", ["流水编号", "变动积分"], 650, 750, 150)
-    d.row("T", ["转移编号", "事件类型", "发生时间"], 650, 1250, 140)
-    d.save("er_local_3_points", "平台托管账户、发行账户不属于任何用户；注册发放（GRANT）类转移不对应订单；每次转移恰好包含 2 条流水")
+    d.attr_at("T", "转移编号", 1420, 440, key=True)
+    d.attr_at("T", "发生时间", 1420, 620)
+    d.row("E", ["事件类型", "引用对象", "金额规则", "流水条数"], 910, 1250, 150)
+    d.row("RU", ["账户类型", "方向", "参与方"], 910, 640, 140, keys=0)
+    d.save("er_local_3_points", "用户可有可用账户与保证金账户各一个；平台账户不属于任何用户；"
+           "每次转移 ≥ 2 条流水且合计为 0，流水的账户类型与方向须符合所属事件类型的记账规则（弱实体，部分键：账户类型 + 方向）")
 
 
 # =====================================================================
 # 基本 E-R 图（合并、消除冗余后的全局图，仅保留主键）
 # =====================================================================
 def basic():
-    d = Diagram(1760, 1080, "航小鱼 基本 E-R 图（全局）")
+    d = Diagram(1760, 1220, "航小鱼 基本 E-R 图（全局）")
     d.entity("C", 180, 160, "分类")
     d.entity("L", 760, 160, "商品")
     d.entity("PH", 1320, 160, "价格历史", weak=True)
@@ -200,6 +210,8 @@ def basic():
     d.entity("A", 760, 900, "积分账户")
     d.entity("B", 1040, 900, "积分流水")
     d.entity("T", 1320, 900, "积分转移")
+    d.entity("E", 1640, 1000, "事件类型")
+    d.entity("RU", 1640, 1150, "记账规则", weak=True)
     d.relation("belong", 470, 160, "归属")
     d.relation("rep", 1040, 160, "调价")
     d.relation("ref", 180, 340, "参照")
@@ -216,6 +228,8 @@ def basic():
     d.relation("post", 900, 980, "记入")
     d.relation("contain", 1180, 980, "包含")
     d.relation("produce", 1320, 710, "产生")
+    d.relation("classify", 1480, 1000, "归类")
+    d.relation("constrain", 1640, 1075, "约束")
     d.link("C", "belong", "1"); d.link("L", "belong", "N", total=True)
     d.link("L", "rep", "1"); d.link("PH", "rep", "N", total=True)
     d.link("C", "ref", "1"); d.link("V", "ref", "N", total=True)
@@ -228,17 +242,19 @@ def basic():
     d.link("U", "handle", "1", via=[(860, 445), (1240, 445)]); d.link("R", "handle", "N")
     d.link("O", "trigger", "1"); d.link("S", "trigger", "N", total=True)
     d.link("U", "earn", "1"); d.link("S", "earn", "N", total=True)
-    d.link("U", "own", "1"); d.link("A", "own", "1")
+    d.link("U", "own", "1"); d.link("A", "own", "N")
     d.link("A", "post", "1", via=[(760, 980)]); d.link("B", "post", "N", total=True, via=[(1040, 980)])
-    d.link("T", "contain", "1", via=[(1320, 980)]); d.link("B", "contain", "2", total=True, via=[(1040, 980)])
+    d.link("T", "contain", "1", via=[(1320, 980)]); d.link("B", "contain", "N", total=True, via=[(1040, 980)])
     d.link("O", "produce", "1"); d.link("T", "produce", "N")
+    d.link("E", "classify", "1"); d.link("T", "classify", "N", total=True)
+    d.link("E", "constrain", "1"); d.link("RU", "constrain", "N", total=True)
     d.attr_at("fav", "收藏时间", 960, 420)
     for key, label, x, y in [("C", "分类编号", 180, 80), ("L", "商品编号", 760, 80), ("PH", "历史编号", 1320, 80),
                              ("V", "估价编号", 180, 610), ("U", "用户编号", 640, 600), ("O", "订单编号", 1200, 600),
                              ("R", "核实编号", 1620, 250), ("S", "评分事件编号", 1620, 850), ("A", "账户编号", 600, 900),
-                             ("B", "流水编号", 1040, 820), ("T", "转移编号", 1480, 900)]:
+                             ("B", "流水编号", 1040, 820), ("T", "转移编号", 1450, 1085), ("E", "事件类型", 1480, 1170)]:
         d.attr_at(key, label, x, y, key=True)
-    d.save("er_basic", "11 个实体、16 个联系；只标出主键，完整属性见各局部 E-R 图与关系模式。粗线 = 全参与")
+    d.save("er_basic", "13 个实体、18 个联系；只标出主键，完整属性见各局部 E-R 图与关系模式。粗线 = 全参与")
 
 
 if __name__ == "__main__":

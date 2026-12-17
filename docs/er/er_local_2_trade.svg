@@ -14,12 +14,13 @@
 <path d="M1420,570 L1420,830 L860,830" fill="none" stroke="#334155" stroke-width="3.2"/>
 <path d="M260,520 L260,930 L860,930" fill="none" stroke="#334155" stroke-width="1.8"/>
 <path d="M1420,190 L1560,190 L1560,930 L860,930" fill="none" stroke="#334155" stroke-width="1.8"/>
-<line x1="860" y1="330" x2="740" y2="470.0" stroke="#94a3b8" stroke-width="1.2"/>
-<line x1="860" y1="330" x2="740" y2="514.0" stroke="#94a3b8" stroke-width="1.2"/>
-<line x1="860" y1="330" x2="740" y2="558.0" stroke="#94a3b8" stroke-width="1.2"/>
-<line x1="860" y1="330" x2="740" y2="602.0" stroke="#94a3b8" stroke-width="1.2"/>
-<line x1="860" y1="330" x2="740" y2="646.0" stroke="#94a3b8" stroke-width="1.2"/>
-<line x1="860" y1="330" x2="740" y2="690.0" stroke="#94a3b8" stroke-width="1.2"/>
+<line x1="860" y1="330" x2="740" y2="448.0" stroke="#94a3b8" stroke-width="1.2"/>
+<line x1="860" y1="330" x2="740" y2="492.0" stroke="#94a3b8" stroke-width="1.2"/>
+<line x1="860" y1="330" x2="740" y2="536.0" stroke="#94a3b8" stroke-width="1.2"/>
+<line x1="860" y1="330" x2="740" y2="580.0" stroke="#94a3b8" stroke-width="1.2"/>
+<line x1="860" y1="330" x2="740" y2="624.0" stroke="#94a3b8" stroke-width="1.2"/>
+<line x1="860" y1="330" x2="740" y2="668.0" stroke="#94a3b8" stroke-width="1.2"/>
+<line x1="860" y1="330" x2="740" y2="712.0" stroke="#94a3b8" stroke-width="1.2"/>
 <line x1="860" y1="330" x2="990" y2="470.0" stroke="#94a3b8" stroke-width="1.2"/>
 <line x1="860" y1="330" x2="990" y2="514.0" stroke="#94a3b8" stroke-width="1.2"/>
 <line x1="860" y1="330" x2="990" y2="558.0" stroke="#94a3b8" stroke-width="1.2"/>
@@ -60,12 +61,13 @@
 <circle cx="1420.0" cy="642.8" r="11" fill="#fff"/><text x="1420.0" y="642.8" dy="0.35em" text-anchor="middle" font-size="15" fill="#b91c1c" font-weight="700" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">N</text>
 <circle cx="260.0" cy="634.8" r="11" fill="#fff"/><text x="260.0" y="634.8" dy="0.35em" text-anchor="middle" font-size="15" fill="#b91c1c" font-weight="700" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">1</text>
 <circle cx="1459.2" cy="190.0" r="11" fill="#fff"/><text x="1459.2" y="190.0" dy="0.35em" text-anchor="middle" font-size="15" fill="#b91c1c" font-weight="700" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">N</text>
-<ellipse cx="740" cy="470.0" rx="71.2" ry="17" fill="#fff" stroke="#64748b" stroke-width="1.3"/><text x="740" y="470.0" dy="0.35em" text-anchor="middle" font-size="13" fill="#334155" text-decoration="underline" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">订单编号</text>
-<ellipse cx="740" cy="514.0" rx="71.2" ry="17" fill="#fff" stroke="#64748b" stroke-width="1.3"/><text x="740" y="514.0" dy="0.35em" text-anchor="middle" font-size="13" fill="#334155" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">价格快照</text>
-<ellipse cx="740" cy="558.0" rx="41.6" ry="17" fill="#fff" stroke="#64748b" stroke-width="1.3"/><text x="740" y="558.0" dy="0.35em" text-anchor="middle" font-size="13" fill="#334155" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">状态</text>
-<ellipse cx="740" cy="602.0" rx="71.2" ry="17" fill="#fff" stroke="#64748b" stroke-width="1.3"/><text x="740" y="602.0" dy="0.35em" text-anchor="middle" font-size="13" fill="#334155" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">下单时间</text>
-<ellipse cx="740" cy="646.0" rx="71.2" ry="17" fill="#fff" stroke="#64748b" stroke-width="1.3"/><text x="740" y="646.0" dy="0.35em" text-anchor="middle" font-size="13" fill="#334155" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">付款截止</text>
-<ellipse cx="740" cy="690.0" rx="71.2" ry="17" fill="#fff" stroke="#64748b" stroke-width="1.3"/><text x="740" y="690.0" dy="0.35em" text-anchor="middle" font-size="13" fill="#334155" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">付款时间</text>
+<ellipse cx="740" cy="448.0" rx="71.2" ry="17" fill="#fff" stroke="#64748b" stroke-width="1.3"/><text x="740" y="448.0" dy="0.35em" text-anchor="middle" font-size="13" fill="#334155" text-decoration="underline" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">订单编号</text>
+<ellipse cx="740" cy="492.0" rx="71.2" ry="17" fill="#fff" stroke="#64748b" stroke-width="1.3"/><text x="740" y="492.0" dy="0.35em" text-anchor="middle" font-size="13" fill="#334155" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">价格快照</text>
+<ellipse cx="740" cy="536.0" rx="41.6" ry="17" fill="#fff" stroke="#64748b" stroke-width="1.3"/><text x="740" y="536.0" dy="0.35em" text-anchor="middle" font-size="13" fill="#334155" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">状态</text>
+<ellipse cx="740" cy="580.0" rx="41.6" ry="17" fill="#fff" stroke="#64748b" stroke-width="1.3"/><text x="740" y="580.0" dy="0.35em" text-anchor="middle" font-size="13" fill="#334155" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">来源</text>
+<ellipse cx="740" cy="624.0" rx="71.2" ry="17" fill="#fff" stroke="#64748b" stroke-width="1.3"/><text x="740" y="624.0" dy="0.35em" text-anchor="middle" font-size="13" fill="#334155" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">下单时间</text>
+<ellipse cx="740" cy="668.0" rx="71.2" ry="17" fill="#fff" stroke="#64748b" stroke-width="1.3"/><text x="740" y="668.0" dy="0.35em" text-anchor="middle" font-size="13" fill="#334155" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">付款截止</text>
+<ellipse cx="740" cy="712.0" rx="71.2" ry="17" fill="#fff" stroke="#64748b" stroke-width="1.3"/><text x="740" y="712.0" dy="0.35em" text-anchor="middle" font-size="13" fill="#334155" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">付款时间</text>
 <ellipse cx="990" cy="470.0" rx="71.2" ry="17" fill="#fff" stroke="#64748b" stroke-width="1.3"/><text x="990" y="470.0" dy="0.35em" text-anchor="middle" font-size="13" fill="#334155" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">交付时间</text>
 <ellipse cx="990" cy="514.0" rx="100.80000000000001" ry="17" fill="#fff" stroke="#64748b" stroke-width="1.3"/><text x="990" y="514.0" dy="0.35em" text-anchor="middle" font-size="13" fill="#334155" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">自动完成时间</text>
 <ellipse cx="990" cy="558.0" rx="71.2" ry="17" fill="#fff" stroke="#64748b" stroke-width="1.3"/><text x="990" y="558.0" dy="0.35em" text-anchor="middle" font-size="13" fill="#334155" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">完成时间</text>

@@ -1,7 +1,7 @@
 """航小鱼数据库自测运行器（Windows / macOS / Linux 通用）。
 
 在系统临时目录新建一个隔离的 PostgreSQL 实例（端口 55432、仅本机、无密码），
-安装 db/01~08，然后每个测试文件在一份全新的数据库副本里运行，最后做并发测试和演示数据检查。
+安装 db/01~08 与 10，然后每个测试文件在一份全新的数据库副本里运行，最后做并发测试和演示数据检查。
 结束后自动停止并删除该实例，不会连接或修改任何已有数据库。
 
 用法：
@@ -27,7 +27,7 @@ PORT = "55432"
 INSTALL_FILES = [
     "01_schema.sql", "02_indexes.sql", "03_triggers.sql", "04_functions_user.sql",
     "05_functions_listing.sql", "06_functions_valuation.sql", "07_functions_trade.sql",
-    "08_views.sql",
+    "08_views.sql", "10_live.sql",
 ]
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
@@ -90,7 +90,9 @@ class Cluster:
         return r.stderr
 
     def sql(self, db: str, sql: str) -> str:
-        r = subprocess.run(self.psql_args(db) + ["-A", "-t", "-c", sql], capture_output=True, text=True,
+        # SQL 经标准输入以 UTF-8 发送。不用 psql -c：Windows 中文系统会把命令行参数转成 GBK，
+        # 而 psql 在非终端模式下按数据库编码（UTF-8）发送，导致中文出现 invalid byte sequence 错误。
+        r = subprocess.run(self.psql_args(db) + ["-A", "-t"], input=sql, capture_output=True, text=True,
                            encoding="utf-8", errors="replace", creationflags=NO_WINDOW)
         if r.returncode != 0:
             raise RuntimeError(r.stderr.strip())
@@ -176,7 +178,7 @@ def main() -> None:
         c.sql("postgres", "CREATE DATABASE hxy_template")
         for f in INSTALL_FILES:
             c.run_file("hxy_template", DB_DIR / f)
-        print("安装 01~08 完成")
+        print("安装 01~08、10 完成")
         c.run_file("hxy_template", DB_DIR / "tests" / "00_helpers.sql")
 
         for test in sorted((DB_DIR / "tests").glob("t*.sql")):
@@ -194,6 +196,7 @@ def main() -> None:
         for f in INSTALL_FILES + ["09_seed.sql"]:
             c.run_file("t_seed", DB_DIR / f)
         stats = c.sql("t_seed", "SELECT balance_sum = 0 AND mismatched_accounts = 0 AND completed_orders = 22 "
+                                "AND NOT EXISTS (SELECT 1 FROM hxy.v_platform_reconciliation WHERE diff_points <> 0) "
                                 "FROM hxy.v_platform_stats")
         if stats != "t":
             raise RuntimeError("演示数据对账失败")

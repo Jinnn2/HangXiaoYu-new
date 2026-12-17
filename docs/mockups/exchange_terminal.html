@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>航小鱼交易所 · 终端样稿</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+<style>
+:root{
+  --bg:#07090d; --panel:#0e1219; --panel2:#121823; --line:#1c2331; --line2:#273042;
+  --text:#d7deea; --muted:#7b8598; --dim:#4c5567;
+  --up:#ff3b5c; --up-bg:rgba(255,59,92,.12); --down:#00c58e; --down-bg:rgba(0,197,142,.12);
+  --accent:#3d8bff; --gold:#f5b942; --violet:#8b6cff;
+  --mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--text);font:13px/1.4 Inter,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.up{color:var(--up)} .down{color:var(--down)} .muted{color:var(--muted)}
+
+/* ---------- 顶栏 ---------- */
+.top{height:52px;display:flex;align-items:center;gap:18px;padding:0 16px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,#0c1017,#090c12)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:16px;letter-spacing:.5px}
+.brand i{display:grid;place-items:center;width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,#0ea5e9,#6366f1);box-shadow:0 0 18px rgba(99,102,241,.55)}
+.brand small{display:block;font-size:10px;font-weight:600;color:var(--muted);letter-spacing:2px}
+.modes{display:flex;gap:4px;background:#0b0f15;border:1px solid var(--line);border-radius:10px;padding:3px}
+.modes span{padding:6px 14px;border-radius:7px;color:var(--muted);font-weight:600;cursor:pointer}
+.modes span.on{background:var(--panel2);color:#fff;box-shadow:inset 0 0 0 1px var(--line2)}
+.top .grow{flex:1}
+.pill{display:flex;align-items:center;gap:8px;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:#0b0f15}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--down);box-shadow:0 0 0 0 rgba(0,197,142,.7);animation:pulse 1.6s infinite}
+@keyframes pulse{70%{box-shadow:0 0 0 7px rgba(0,197,142,0)}100%{box-shadow:0 0 0 0 rgba(0,197,142,0)}}
+
+/* ---------- 滚动行情带 ---------- */
+.tape{height:30px;border-bottom:1px solid var(--line);overflow:hidden;position:relative;background:#080b10}
+.tape-inner{display:flex;gap:34px;white-space:nowrap;position:absolute;left:0;top:0;height:30px;align-items:center;animation:marquee 40s linear infinite;padding-left:20px}
+@keyframes marquee{to{transform:translateX(-50%)}}
+.tape b{font-weight:700;color:#fff;margin-right:6px}
+
+/* ---------- 主网格 ---------- */
+.grid{display:grid;height:calc(100vh - 82px);grid-template-columns:250px 1fr 300px;grid-template-rows:minmax(0,1fr) auto;gap:1px;background:var(--line)}
+.panel{background:var(--panel);overflow:hidden;display:flex;flex-direction:column;min-height:0;position:relative}
+.ph{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-bottom:1px solid var(--line);font-weight:700;font-size:12px;letter-spacing:.5px;color:#aeb7c7}
+.ph em{font-style:normal;font-weight:500;color:var(--dim)}
+
+/* 合约列表 */
+.list{grid-row:1/3;overflow:auto}
+.grp{padding:10px 12px 4px;font-size:11px;color:var(--dim);font-weight:700;letter-spacing:1.5px}
+.ct{display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:9px 12px;border-left:2px solid transparent;cursor:pointer;transition:background .15s}
+.ct:hover{background:var(--panel2)}
+.ct.on{background:linear-gradient(90deg,rgba(61,139,255,.14),transparent);border-left-color:var(--accent)}
+.ct .sym{font-weight:700;color:#fff;font-size:12.5px}
+.ct .nm{font-size:11px;color:var(--muted)}
+.ct .px{text-align:right;font-weight:700}
+.ct .ch{text-align:right;font-size:11px}
+.ct canvas{grid-column:1/3;width:100%;height:22px;margin-top:3px}
+.tag{display:inline-block;font-size:9.5px;font-weight:700;padding:1px 5px;border-radius:4px;margin-left:6px;vertical-align:1px}
+.tag.f{background:rgba(139,108,255,.16);color:#b6a4ff}.tag.s{background:rgba(61,139,255,.14);color:#86b6ff}
+
+/* 合约头 */
+.chartwrap{grid-column:2}
+.head{display:flex;align-items:flex-end;gap:26px;padding:12px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.head .title{font-size:12px;color:var(--muted)}
+.head .title b{display:block;font-size:18px;color:#fff;letter-spacing:.3px}
+.last{font-size:34px;font-weight:700;line-height:1;transition:color .2s}
+.stat{font-size:11px;color:var(--muted)} .stat b{display:block;font-size:13px;color:var(--text);margin-top:2px}
+.countdown{margin-left:auto;display:flex;gap:10px}
+.cd{border:1px solid var(--line2);border-radius:10px;padding:6px 10px;background:#0b0f15;min-width:118px}
+.cd span{font-size:10px;color:var(--muted);letter-spacing:1px}
+.cd b{display:block;font-size:16px;color:#fff}
+.cd.hot{border-color:rgba(245,185,66,.5);box-shadow:0 0 18px rgba(245,185,66,.12)} .cd.hot b{color:var(--gold)}
+#chart{flex:1;min-height:0}
+
+/* 盘口 */
+.book{grid-column:3}
+.bk-row{display:grid;grid-template-columns:1fr 1fr 1fr;padding:2px 12px;position:relative;font-size:12px}
+.bk-row>*{position:relative;z-index:1}
+.bk-row i{position:absolute;right:0;top:1px;bottom:1px;z-index:0;transition:width .3s}
+.bk-row.ask i{background:var(--up-bg)} .bk-row.bid i{background:var(--down-bg)}
+.bk-row .p{font-weight:700} .bk-row .q,.bk-row .t{text-align:right}
+.bk-row.flash{animation:flash .6s}
+@keyframes flash{from{background:rgba(255,255,255,.14)}to{background:transparent}}
+.bk-head{display:grid;grid-template-columns:1fr 1fr 1fr;padding:6px 12px;font-size:11px;color:var(--dim)}
+.bk-head span:not(:first-child){text-align:right}
+.spread{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;margin:4px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:#0b0f15}
+.spread .big{font-size:20px;font-weight:700}
+.trades{flex:1;overflow:hidden;border-top:1px solid var(--line)}
+.tr{display:grid;grid-template-columns:1fr 1fr 1fr;padding:2px 12px;font-size:12px;animation:slidein .35s}
+.tr span:not(:first-child){text-align:right}
+@keyframes slidein{from{opacity:0;transform:translateY(-6px);background:rgba(255,255,255,.08)}to{opacity:1}}
+
+/* 底部：持仓 + 下单 + 透视 */
+.bottom{grid-column:2/4;display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:1px;background:var(--line)}
+.bottom>.panel{min-width:0}
+.pos{padding:12px 14px;display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.kv span{font-size:11px;color:var(--muted)} .kv b{display:block;font-size:17px;margin-top:3px}
+.risk{grid-column:1/5}
+.riskbar{height:8px;border-radius:99px;background:#1a202b;overflow:hidden;position:relative;margin-top:6px}
+.riskbar i{position:absolute;inset:0 auto 0 0;border-radius:99px;transition:width .4s,background .4s}
+.riskbar s{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--gold)}
+.risknote{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:5px}
+.form{padding:10px 14px 12px;display:flex;flex-direction:column;gap:7px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.seg span{text-align:center;padding:7px;border-radius:8px;border:1px solid var(--line2);font-weight:700;color:var(--muted);cursor:pointer}
+.seg span.on.b{background:var(--up-bg);border-color:rgba(255,59,92,.5);color:var(--up)}
+.seg span.on.s{background:var(--down-bg);border-color:rgba(0,197,142,.5);color:var(--down)}
+.field{display:flex;align-items:center;justify-content:space-between;border:1px solid var(--line2);border-radius:8px;padding:5px 10px;background:#0b0f15}
+.field span{color:var(--muted);font-size:12px}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:2px}
+.btn{border:0;border-radius:9px;padding:10px;font-weight:800;font-size:13px;color:#fff;cursor:pointer;letter-spacing:1px}
+.btn.b{background:linear-gradient(180deg,#ff4d6a,#e12a4a);box-shadow:0 6px 20px -6px rgba(255,59,92,.7)}
+.btn.s{background:linear-gradient(180deg,#14d79d,#00a876);box-shadow:0 6px 20px -6px rgba(0,197,142,.7)}
+.xray{padding:10px 12px;display:flex;flex-direction:column;gap:7px;font-size:12px}
+.xr{display:flex;justify-content:space-between;align-items:center}
+.ok{color:var(--down);font-weight:700}
+.lockq{display:flex;gap:4px;flex-wrap:wrap;min-height:20px}
+.lockq i{width:14px;height:14px;border-radius:4px;background:rgba(245,185,66,.18);border:1px solid rgba(245,185,66,.6);animation:pop .3s}
+.lockq i.run{background:rgba(61,139,255,.3);border-color:var(--accent)}
+@keyframes pop{from{transform:scale(.3);opacity:0}}
+.sql{font-family:var(--mono);font-size:11px;color:#8fb3ff;background:#0a0e15;border:1px solid var(--line);border-radius:7px;padding:7px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sql b{color:#ff9bd2;font-weight:500}
+
+/* ---------- 结算 / 强平 覆盖层 ---------- */
+.sweep{position:fixed;inset:0;pointer-events:none;z-index:50;opacity:0}
+.sweep.go{animation:sweepfade 3.6s ease-out}
+.sweep::before{content:"";position:absolute;top:0;bottom:0;width:40%;left:-40%;background:linear-gradient(90deg,transparent,rgba(61,139,255,.16),rgba(139,108,255,.22),transparent)}
+.sweep.go::before{animation:sweepmove 1.4s ease-in-out}
+@keyframes sweepmove{to{left:100%}}
+@keyframes sweepfade{0%,85%{opacity:1}100%{opacity:0}}
+.settle{position:fixed;left:50%;top:84px;transform:translate(-50%,-20px);z-index:60;opacity:0;pointer-events:none;
+  background:rgba(14,18,25,.92);backdrop-filter:blur(10px);border:1px solid rgba(139,108,255,.45);border-radius:14px;padding:14px 20px;min-width:520px;
+  box-shadow:0 20px 60px -10px rgba(139,108,255,.45)}
+.settle.go{animation:card 4.2s ease}
+@keyframes card{0%{opacity:0;transform:translate(-50%,-20px)}10%,82%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,-10px)}}
+.settle h4{font-size:13px;color:#cbbcff;letter-spacing:1px;margin-bottom:8px}
+.settle .row{display:flex;gap:22px}
+.settle .row div span{font-size:11px;color:var(--muted)} .settle .row div b{display:block;font-size:18px;margin-top:2px}
+.liq{position:fixed;inset:0;z-index:70;pointer-events:none;opacity:0;display:grid;place-items:center;
+  background:radial-gradient(ellipse at center,rgba(255,59,92,.18),rgba(255,59,92,.04) 60%,transparent);box-shadow:inset 0 0 120px rgba(255,59,92,.55)}
+.liq.go{animation:liq 2.8s ease}
+@keyframes liq{0%{opacity:0}8%{opacity:1}20%{opacity:.6}30%{opacity:1}85%{opacity:1}100%{opacity:0}}
+.liq div{text-align:center;transform:scale(.96)}
+.liq b{display:block;font-size:44px;font-weight:900;letter-spacing:10px;color:#fff;text-shadow:0 0 30px rgba(255,59,92,.9)}
+.liq span{font-size:14px;color:#ffc2cc;letter-spacing:2px}
+.note{position:fixed;right:14px;bottom:10px;font-size:11px;color:var(--dim);z-index:5}
+
+@media (max-width:1100px){
+  body{overflow:auto}
+  .grid{height:auto;grid-template-columns:1fr;grid-template-rows:none}
+  .list{grid-row:auto;max-height:260px}
+  .chartwrap,.book,.bottom{grid-column:auto}
+  .chartwrap{height:480px}
+  .book{height:520px}
+  .bottom{grid-template-columns:1fr}
+  .countdown{margin-left:0}
+  .settle{min-width:0;width:calc(100% - 32px)}
+  .modes{display:none}
+}
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div class="brand"><i><svg width="18" height="18" viewBox="0 0 64 64"><path d="M8 34c8-10 22-13 33-6l8-6v20l-8-6c-11 7-25 4-33-2z" fill="#fff"/></svg></i><div>航小鱼交易所<small>HXY EXCHANGE</small></div></div>
+  <div class="modes"><span>二手市场</span><span>拍卖</span><span class="on">交易所</span></div>
+  <div class="grow"></div>
+  <div class="pill"><span class="dot"></span><span class="muted">数据库时间</span><b class="num" id="clock">--:--:--</b></div>
+  <div class="pill"><span class="muted">可用</span><b class="num">1,286</b><span class="muted">保证金</span><b class="num" id="mgnTop">412</b></div>
+</div>
+
+<div class="tape"><div class="tape-inner num" id="tape"></div></div>
+
+<div class="grid">
+  <!-- 合约列表 -->
+  <div class="panel list" id="list"></div>
+
+  <!-- K 线 -->
+  <div class="panel chartwrap">
+    <div class="head">
+      <div class="title"><b id="hSym">SPORT-2604</b>校运会门票（看台区）· 期货 · 实物交割</div>
+      <div><div class="last num" id="hLast">—</div></div>
+      <div class="stat">涨跌<b class="num" id="hChg">—</b></div>
+      <div class="stat">最高 / 最低<b class="num" id="hHL">—</b></div>
+      <div class="stat">成交量<b class="num" id="hVol">—</b></div>
+      <div class="stat">持仓量<b class="num" id="hOI">—</b></div>
+      <div class="stat">涨停 / 跌停<b class="num" id="hLim">—</b></div>
+      <div class="countdown">
+        <div class="cd hot"><span>距下次盯市结算</span><b class="num" id="cdSettle">--</b></div>
+        <div class="cd"><span>距交割</span><b class="num" id="cdDeliver">112 天 06:14</b></div>
+      </div>
+    </div>
+    <div id="chart"></div>
+  </div>
+
+  <!-- 盘口 + 逐笔 -->
+  <div class="panel book">
+    <div class="ph">买卖盘<em>价格优先 · 时间优先</em></div>
+    <div class="bk-head"><span>价格</span><span>数量</span><span>累计</span></div>
+    <div id="asks"></div>
+    <div class="spread"><span class="big num" id="mid">—</span><span class="muted num" id="spr">价差 —</span></div>
+    <div id="bids"></div>
+    <div class="trades">
+      <div class="ph">逐笔成交<em>来自 ex_trade</em></div>
+      <div id="trades"></div>
+    </div>
+  </div>
+
+  <!-- 底部 -->
+  <div class="bottom">
+    <div class="panel">
+      <div class="ph">我的持仓<em>SPORT-2604 · 净持仓模型</em></div>
+      <div class="pos">
+        <div class="kv"><span>方向 / 数量</span><b class="up">多 6 张</b></div>
+        <div class="kv"><span>持仓均价</span><b class="num">252</b></div>
+        <div class="kv"><span>浮动盈亏</span><b class="num" id="pnl">—</b></div>
+        <div class="kv"><span>保证金</span><b class="num" id="mgn">—</b></div>
+        <div class="risk">
+          <div class="risknote"><span>保证金率 <b class="num" id="ratio">—</b></span><span>维持线 12% · 低于即强制平仓</span></div>
+          <div class="riskbar"><i id="riskfill"></i><s style="left:30%"></s></div>
+        </div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="ph">下单<em>限价单 · 5 倍杠杆</em></div>
+      <div class="form">
+        <div class="seg"><span class="on b">买入 · 做多</span><span class="s">卖出 · 做空</span></div>
+        <div class="field"><span>价格</span><b class="num" id="fPrice">—</b></div>
+        <div class="field"><span>数量（张）</span><b class="num">2</b></div>
+        <div class="field"><span>所需保证金（20%）</span><b class="num" id="fMgn">—</b></div>
+        <div class="btns"><button class="btn b">买入开多</button><button class="btn s">卖出开空</button></div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="ph">数据库透视<em>pg_locks · pg_notify</em></div>
+      <div class="xray">
+        <div class="xr"><span class="muted">咨询锁 SPORT-2604 等待队列</span><b class="num" id="qn">0</b></div>
+        <div class="lockq" id="lockq"></div>
+        <div class="xr"><span class="muted">撮合事务 / 秒</span><b class="num" id="tps">—</b></div>
+        <div class="xr"><span class="muted">多空守恒 Σ net_qty</span><b class="ok num">0 ✓</b></div>
+        <div class="xr"><span class="muted">全平台余额之和</span><b class="ok num">0 ✓</b></div>
+        <div class="sql" id="sql"><b>SELECT</b> hxy.ex_place_order(…)</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="sweep" id="sweep"></div>
+<div class="settle" id="settle">
+  <h4>◆ 盯市结算完成 · ex_settle_contract('SPORT-2604')</h4>
+  <div class="row">
+    <div><span>结算价</span><b class="num" id="sPx">—</b></div>
+    <div><span>参与持仓</span><b class="num">38 户</b></div>
+    <div><span>划转总额</span><b class="num" id="sAmt">—</b></div>
+    <div><span>流水合计</span><b class="num ok">0 ✓</b></div>
+    <div><span>强制平仓</span><b class="num up" id="sLiq">—</b></div>
+  </div>
+</div>
+<div class="liq" id="liq"><div><b>强制平仓</b><span id="liqText">用户 bot_trend_07 · SPORT-2604 空 4 张 · 保证金率 9.6% &lt; 12%</span></div></div>
+<div class="note">样稿 · 行情为前端模拟数据</div>
+
+<script>
+// ------------------------------------------------------------ 合约与模拟行情
+const CONTRACTS = [
+  {g:"期货", sym:"SPORT-2604", nm:"校运会门票·看台", px:268, kind:"f"},
+  {g:"期货", sym:"GALA-2609",  nm:"迎新晚会门票",   px:96,  kind:"f"},
+  {g:"期货", sym:"CET-2606",   nm:"四六级真题套装", px:38,  kind:"f"},
+  {g:"期货", sym:"MATH1-2609", nm:"高数上·九成新",  px:31,  kind:"f"},
+  {g:"期货", sym:"GOWN-2606",  nm:"学士服租用",     px:58,  kind:"f"},
+  {g:"现货", sym:"SPORT",      nm:"校运会门票·看台", px:241, kind:"s"},
+  {g:"现货", sym:"CET",        nm:"四六级真题套装", px:35,  kind:"s"},
+  {g:"现货", sym:"MATH1",      nm:"高数上·九成新",  px:27,  kind:"s"},
+  {g:"现货", sym:"MERCH",      nm:"校庆限定文创",   px:144, kind:"s"},
+];
+CONTRACTS.forEach(c => { c.prev = c.px; c.open = Math.round(c.px * (0.94 + Math.random()*0.06)); c.spark = Array.from({length:40},(_,i)=>c.open + (c.px-c.open)*i/39 + (Math.random()-.5)*c.px*.03); });
+const cur = CONTRACTS[0];
+const PREV_SETTLE = 252, LIM = 0.10, TICK = 1;
+let last = cur.px, hi = last, lo = last, vol = 18420, oi = 1276;
+const fmt = n => Math.round(n).toLocaleString();
+const pct = (a,b) => ((a-b)/b*100);
+
+// ------------------------------------------------------------ 合约列表
+const listEl = document.getElementById("list");
+function renderList(){
+  let html = "", g = "";
+  for (const c of CONTRACTS){
+    if (c.g !== g){ g = c.g; html += `<div class="grp">${g === "期货" ? "期货 · 到期实物交割" : "现货 · 立即交割"}</div>`; }
+    const ch = pct(c.px, c.open);
+    html += `<div class="ct ${c===cur?"on":""}" data-sym="${c.sym}">
+      <div><div class="sym">${c.sym}<span class="tag ${c.kind}">${c.kind==="f"?"期":"现"}</span></div><div class="nm">${c.nm}</div></div>
+      <div><div class="px num ${ch>=0?"up":"down"}" id="px-${c.sym}">${fmt(c.px)}</div><div class="ch num ${ch>=0?"up":"down"}" id="ch-${c.sym}">${ch>=0?"+":""}${ch.toFixed(2)}%</div></div>
+      <canvas id="sp-${c.sym}" width="220" height="22"></canvas></div>`;
+  }
+  listEl.innerHTML = `<div class="ph">合约<em>${CONTRACTS.length} 个</em></div>` + html;
+  CONTRACTS.forEach(drawSpark);
+}
+function drawSpark(c){
+  const cv = document.getElementById("sp-"+c.sym); if(!cv) return;
+  const x = cv.getContext("2d"), w = cv.width, h = cv.height;
+  const mn = Math.min(...c.spark), mx = Math.max(...c.spark), up = c.px >= c.open;
+  x.clearRect(0,0,w,h);
+  const col = up ? "#ff3b5c" : "#00c58e";
+  const grad = x.createLinearGradient(0,0,0,h); grad.addColorStop(0, up?"rgba(255,59,92,.28)":"rgba(0,197,142,.28)"); grad.addColorStop(1,"rgba(0,0,0,0)");
+  x.beginPath();
+  c.spark.forEach((v,i)=>{ const px=i/(c.spark.length-1)*w, py=h-2-(v-mn)/(mx-mn||1)*(h-4); i?x.lineTo(px,py):x.moveTo(px,py); });
+  x.strokeStyle = col; x.lineWidth = 1.4; x.stroke();
+  x.lineTo(w,h); x.lineTo(0,h); x.fillStyle = grad; x.fill();
+}
+renderList();
+
+// ------------------------------------------------------------ 行情带
+function renderTape(){
+  const items = CONTRACTS.map(c => { const ch = pct(c.px,c.open); return `<span><b>${c.sym}</b><span class="${ch>=0?"up":"down"}">${fmt(c.px)} ${ch>=0?"▲":"▼"} ${Math.abs(ch).toFixed(2)}%</span></span>`; }).join("");
+  document.getElementById("tape").innerHTML = items + items;
+}
+renderTape();
+
+// ------------------------------------------------------------ K 线
+const chartEl = document.getElementById("chart");
+const chart = LightweightCharts.createChart(chartEl, {
+  layout:{background:{type:"solid",color:"#0e1219"},textColor:"#7b8598",fontFamily:"JetBrains Mono, monospace",fontSize:11},
+  grid:{vertLines:{color:"#151b26"},horzLines:{color:"#151b26"}},
+  rightPriceScale:{borderColor:"#1c2331",scaleMargins:{top:.08,bottom:.26}},
+  timeScale:{borderColor:"#1c2331",timeVisible:true,secondsVisible:true,rightOffset:6,barSpacing:9},
+  crosshair:{mode:0,vertLine:{color:"#3d8bff55",labelBackgroundColor:"#3d8bff"},horzLine:{color:"#3d8bff55",labelBackgroundColor:"#3d8bff"}},
+  autoSize:true,
+});
+const candles = chart.addCandlestickSeries({upColor:"#ff3b5c",downColor:"#00c58e",borderUpColor:"#ff3b5c",borderDownColor:"#00c58e",wickUpColor:"#ff3b5c",wickDownColor:"#00c58e"});
+const volS = chart.addHistogramSeries({priceFormat:{type:"volume"},priceScaleId:"v"});
+chart.priceScale("v").applyOptions({scaleMargins:{top:.8,bottom:0}});
+const ma = chart.addLineSeries({color:"#f5b942",lineWidth:1.5,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false});
+candles.createPriceLine({price:PREV_SETTLE,color:"#8b6cff",lineWidth:1,lineStyle:2,axisLabelVisible:true,title:"上次结算价"});
+
+const BAR = 5; // 演示：5 秒一根 K 线
+let t0 = Math.floor(Date.now()/1000/BAR)*BAR - BAR*140;
+let bars = [], p = 236;
+for (let i=0;i<140;i++){
+  const o = p, drift = (268 - p) / (140 - i) * .9;
+  const c = Math.max(200, Math.round(o + drift + (Math.random()-.5)*7));
+  const h = Math.max(o,c) + Math.round(Math.random()*4), l = Math.min(o,c) - Math.round(Math.random()*4);
+  bars.push({time:t0+i*BAR, open:o, high:h, low:l, close:c, v: 40 + Math.random()*160});
+  p = c;
+}
+last = p; cur.px = p; hi = Math.max(...bars.map(b=>b.high)); lo = Math.min(...bars.map(b=>b.low));
+function maOf(arr, n){ return arr.map((b,i)=> i<n-1 ? null : {time:b.time, value: arr.slice(i-n+1,i+1).reduce((s,x)=>s+x.close,0)/n}).filter(Boolean); }
+candles.setData(bars.map(({v,...b})=>b));
+volS.setData(bars.map(b=>({time:b.time,value:b.v,color:b.close>=b.open?"rgba(255,59,92,.45)":"rgba(0,197,142,.45)"})));
+ma.setData(maOf(bars,10));
+
+// ------------------------------------------------------------ 盘口
+const asksEl = document.getElementById("asks"), bidsEl = document.getElementById("bids");
+let book = {asks:[],bids:[]};
+function genBook(){
+  // 盘口价格不能越过涨跌停（与数据库中 ex_place_order 的价格校验一致）
+  const up = Math.round(PREV_SETTLE*(1+LIM)), dn = Math.round(PREV_SETTLE*(1-LIM));
+  const mk = (dir) => Array.from({length:8},(_,i)=>({p:last + dir*(i+1)*TICK, q: Math.max(1, Math.round((Math.random()*9+1)*(1+i*.25)))}))
+    .filter(r => r.p <= up && r.p >= dn);
+  return {asks: mk(1), bids: mk(-1)};
+}
+function renderBook(flashSide, flashIdx){
+  const maxCum = Math.max(book.asks.reduce((s,x)=>s+x.q,0), book.bids.reduce((s,x)=>s+x.q,0));
+  let cum = 0;
+  const asks = book.asks.map(r => ({...r, cum: (cum += r.q)}));
+  cum = 0;
+  const bids = book.bids.map(r => ({...r, cum: (cum += r.q)}));
+  asksEl.innerHTML = asks.slice().reverse().map((r,i)=>`<div class="bk-row ask ${flashSide==="a"&&7-i===flashIdx?"flash":""}"><i style="width:${r.cum/maxCum*100}%"></i><span class="p num up">${r.p}</span><span class="q num">${r.q}</span><span class="t num muted">${r.cum}</span></div>`).join("");
+  bidsEl.innerHTML = bids.map((r,i)=>`<div class="bk-row bid ${flashSide==="b"&&i===flashIdx?"flash":""}"><i style="width:${r.cum/maxCum*100}%"></i><span class="p num down">${r.p}</span><span class="q num">${r.q}</span><span class="t num muted">${r.cum}</span></div>`).join("");
+  document.getElementById("mid").textContent = last;
+  document.getElementById("mid").className = "big num " + (last >= PREV_SETTLE ? "up" : "down");
+  const up = Math.round(PREV_SETTLE*(1+LIM)), dn = Math.round(PREV_SETTLE*(1-LIM));
+  document.getElementById("spr").innerHTML = !book.asks.length ? '<span class="up">涨停 · 封板</span>'
+    : !book.bids.length ? '<span class="down">跌停 · 封板</span>'
+    : `价差 ${book.asks[0].p - book.bids[0].p}`;
+}
+book = genBook(); renderBook();
+
+// ------------------------------------------------------------ 逐笔与头部
+const tradesEl = document.getElementById("trades");
+function addTrade(price, qty, buy){
+  const d = new Date();
+  const row = document.createElement("div");
+  row.className = "tr num";
+  row.innerHTML = `<span class="${buy?"up":"down"}">${price}</span><span>${qty}</span><span class="muted">${d.toTimeString().slice(0,8)}</span>`;
+  tradesEl.insertBefore(row, tradesEl.children[1] || null);
+  while (tradesEl.children.length > 40) tradesEl.lastChild.remove();
+}
+function renderHead(prevLast){
+  const el = document.getElementById("hLast");
+  el.textContent = last;
+  el.className = "last num " + (last >= PREV_SETTLE ? "up" : "down");
+  if (prevLast !== undefined && prevLast !== last){ el.style.textShadow = `0 0 24px ${last>prevLast?"rgba(255,59,92,.8)":"rgba(0,197,142,.8)"}`; setTimeout(()=>el.style.textShadow="none",250); }
+  const ch = last - PREV_SETTLE;
+  document.getElementById("hChg").innerHTML = `<span class="${ch>=0?"up":"down"}">${ch>=0?"+":""}${ch} (${pct(last,PREV_SETTLE).toFixed(2)}%)</span>`;
+  document.getElementById("hHL").textContent = `${hi} / ${lo}`;
+  document.getElementById("hVol").textContent = fmt(vol);
+  document.getElementById("hOI").textContent = fmt(oi);
+  document.getElementById("hLim").innerHTML = `<span class="up">${Math.round(PREV_SETTLE*(1+LIM))}</span> / <span class="down">${Math.round(PREV_SETTLE*(1-LIM))}</span>`;
+  // 持仓
+  const pnl = (last - 252) * 6, margin = 412 + pnl - 0, notional = last * 6, ratio = margin / notional * 100;
+  document.getElementById("pnl").innerHTML = `<span class="${pnl>=0?"up":"down"}">${pnl>=0?"+":""}${fmt(pnl)}</span>`;
+  document.getElementById("mgn").textContent = fmt(margin);
+  document.getElementById("mgnTop").textContent = fmt(margin);
+  document.getElementById("ratio").textContent = ratio.toFixed(1) + "%";
+  const f = document.getElementById("riskfill");
+  f.style.width = Math.min(100, ratio / 40 * 100) + "%";
+  f.style.background = ratio < 16 ? "linear-gradient(90deg,#ff3b5c,#ff7a59)" : ratio < 22 ? "linear-gradient(90deg,#f5b942,#ffd37a)" : "linear-gradient(90deg,#00c58e,#3d8bff)";
+  document.getElementById("fPrice").textContent = last;
+  document.getElementById("fMgn").textContent = fmt(last * 2 * 0.2);
+}
+renderHead();
+for (let i=0;i<18;i++) addTrade(last + Math.round((Math.random()-.5)*4), 1 + Math.floor(Math.random()*6), Math.random()>.5);
+
+// ------------------------------------------------------------ 实时撮合模拟
+const SQLS = [
+  "<b>SELECT</b> pg_advisory_xact_lock(<span>1</span>) <b>--</b> 合约串行化",
+  "<b>SELECT</b> … <b>FROM</b> ex_order <b>WHERE</b> side='SELL' <b>ORDER BY</b> price, ex_order_id <b>LIMIT</b> 1",
+  "<b>INSERT INTO</b> ex_trade(contract_id, price, qty, …) <b>VALUES</b> (…)",
+  "<b>UPDATE</b> ex_position <b>SET</b> net_qty = net_qty + $1 …",
+  "<b>SELECT</b> pg_notify('hxy_live', json_build_object(…)::text)",
+];
+let tps = 0, txCount = 0, sqlI = 0;
+function tick(){
+  const prevLast = last;
+  const buy = Math.random() > 0.47 - (268 - last) * 0.01;
+  const qty = 1 + Math.floor(Math.random()*5);
+  const move = Math.random() < 0.42 ? (buy ? TICK : -TICK) * (Math.random() < .2 ? 2 : 1) : 0;
+  const up = Math.round(PREV_SETTLE*(1+LIM)), dn = Math.round(PREV_SETTLE*(1-LIM));
+  last = Math.min(up, Math.max(dn, last + move));
+  hi = Math.max(hi,last); lo = Math.min(lo,last); vol += qty; if (Math.random()<.3) oi += Math.random()<.5?1:-1;
+  cur.px = last;
+  // K 线
+  const now = Math.floor(Date.now()/1000/BAR)*BAR;
+  let b = bars[bars.length-1];
+  if (now > b.time){ b = {time:now, open:prevLast, high:prevLast, low:prevLast, close:prevLast, v:0}; bars.push(b); }
+  b.close = last; b.high = Math.max(b.high,last); b.low = Math.min(b.low,last); b.v += qty*8;
+  const {v, ...bb} = b; candles.update(bb);
+  volS.update({time:b.time,value:b.v,color:b.close>=b.open?"rgba(255,59,92,.45)":"rgba(0,197,142,.45)"});
+  const m = maOf(bars.slice(-10),10); if (m.length) ma.update(m[m.length-1]);
+  // 盘口：吃掉一档或刷新
+  if (move !== 0 || Math.random() < .5) book = genBook();
+  const side = buy ? "a" : "b", idx = Math.floor(Math.random()*3);
+  const lvl = (buy ? book.asks : book.bids)[idx]; if (lvl) lvl.q = Math.max(1, lvl.q + Math.round((Math.random()-.5)*6));
+  renderBook(side, idx);
+  addTrade(last, qty, buy);
+  renderHead(prevLast);
+  // 列表与侧边
+  cur.spark.push(last); cur.spark.shift();
+  for (const c of CONTRACTS) if (c !== cur && Math.random() < .25){ c.px = Math.max(1, c.px + (Math.random()<.5?-1:1)); c.spark.push(c.px); c.spark.shift(); }
+  for (const c of CONTRACTS){
+    const e = document.getElementById("px-"+c.sym), ce = document.getElementById("ch-"+c.sym), ch = pct(c.px,c.open);
+    if (+e.textContent.replace(/,/g,"") !== c.px){ e.style.background = ch>=0?"rgba(255,59,92,.25)":"rgba(0,197,142,.25)"; setTimeout(()=>e.style.background="transparent",300); }
+    e.textContent = fmt(c.px); e.className = "px num " + (ch>=0?"up":"down");
+    ce.textContent = (ch>=0?"+":"")+ch.toFixed(2)+"%"; ce.className = "ch num " + (ch>=0?"up":"down");
+    drawSpark(c);
+  }
+  txCount++;
+  setTimeout(tick, 220 + Math.random()*520);
+}
+setTimeout(tick, 600);
+setInterval(()=>{ renderTape(); }, 8000);
+setInterval(()=>{ tps = txCount * 2; txCount = 0; document.getElementById("tps").textContent = tps; }, 500);
+setInterval(()=>{ document.getElementById("sql").innerHTML = SQLS[sqlI++ % SQLS.length]; }, 900);
+
+// 咨询锁等待队列
+const lockq = document.getElementById("lockq");
+setInterval(()=>{
+  const n = Math.max(0, Math.round(Math.random()*7 - 1));
+  lockq.innerHTML = (n ? '<i class="run"></i>' : '') + Array.from({length:Math.max(0,n-1)},()=>"<i></i>").join("");
+  document.getElementById("qn").textContent = Math.max(0,n-1);
+}, 700);
+
+// ------------------------------------------------------------ 时钟、盯市结算、强平
+const SETTLE_EVERY = 30; let settleLeft = 17, settleNo = 37;
+function clock(){
+  const d = new Date();
+  document.getElementById("clock").textContent = d.toTimeString().slice(0,8);
+  document.getElementById("cdSettle").textContent = `00:${String(settleLeft).padStart(2,"0")}`;
+}
+setInterval(()=>{
+  settleLeft--;
+  if (settleLeft <= 0){ settleLeft = SETTLE_EVERY; doSettle(); }
+  clock();
+}, 1000);
+clock();
+function doSettle(){
+  settleNo++;
+  const sp = Math.round(bars.slice(-6).reduce((s,b)=>s+b.close,0)/6);
+  document.getElementById("sPx").textContent = sp;
+  document.getElementById("sAmt").textContent = fmt(1000 + Math.random()*900) + " 积分";
+  const liqN = Math.random() < .6 ? 1 : 0;
+  document.getElementById("sLiq").textContent = liqN + " 户";
+  const sw = document.getElementById("sweep"), st = document.getElementById("settle");
+  sw.classList.remove("go"); st.classList.remove("go"); void sw.offsetWidth;
+  sw.classList.add("go"); st.classList.add("go");
+  candles.setMarkers([{time:bars[bars.length-1].time, position:"aboveBar", color:"#8b6cff", shape:"arrowDown", text:`结算 #${settleNo}`}]);
+  if (liqN){
+    setTimeout(()=>{
+      const lq = document.getElementById("liq");
+      document.getElementById("liqText").textContent = `用户 bot_trend_${String(Math.ceil(Math.random()*30)).padStart(2,"0")} · SPORT-2604 空 ${2+Math.floor(Math.random()*4)} 张 · 保证金率 ${(8+Math.random()*3.5).toFixed(1)}% < 12%`;
+      lq.classList.remove("go"); void lq.offsetWidth; lq.classList.add("go");
+    }, 1600);
+  }
+}
+</script>
+</body>
+</html>

@@ -2,12 +2,13 @@
 -- 适用：PostgreSQL 16 及以上（开发环境 18）。在一个新建的专用数据库中首次执行。
 -- 全部表放在 hxy schema 中；不包含 DROP，不会覆盖已有对象。
 --
--- 共 12 张表：11 个实体 + 1 张多对多联系表（收藏）
+-- 共 14 张表：11 个实体 + 1 张多对多联系表（收藏）+ 2 张记账规则表
 --   app_user 用户          category 商品分类       listing 商品
 --   valuation 估价记录     trade_order 订单        point_account 积分账户
 --   point_transfer 积分转移 balance_ledger 积分流水明细
 --   price_history 价格历史  order_review 异常核实   score_event 评分事件
 --   favorite 收藏（用户与商品的多对多联系）
+--   transfer_event_type 转移事件类型  transfer_rule 记账规则（数据驱动的复式记账约束）
 
 BEGIN;
 
@@ -98,26 +99,35 @@ CREATE TABLE hxy.valuation (
 );
 
 -- ---------------------------------------------------------------- 积分账户
--- USER：每个用户一个；PLATFORM_ESCROW：平台托管，恰好一个；
--- PLATFORM_ISSUER：演示积分发行账户，恰好一个，余额为负，表示已发放的积分总额。
--- 由此所有账户余额之和恒为 0，每个余额都可以由流水重新计算。
+-- 用户账户（每个用户每类至多一个）：
+--   USER 可用积分；USER_MARGIN 期货保证金（首次交易期货时开户）。
+-- 平台账户（每类恰好一个）：
+--   PLATFORM_ESCROW 二手订单托管；PLATFORM_AUCTION_HOLD 拍卖领先出价冻结；
+--   PLATFORM_EXCHANGE_HOLD 交易所现货买单冻结；PLATFORM_INSURANCE 风险准备金；
+--   PLATFORM_ISSUER 演示积分发行账户，余额为负，表示已发放的积分总额。
+-- 由此所有账户余额之和恒为 0，每个余额都可以由流水重新计算；
+-- 每个平台账户的余额还应等于一项可由业务表算出的"义务"（见视图 v_platform_reconciliation）。
 CREATE TABLE hxy.point_account (
     account_id     BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    owner_type     VARCHAR(20) NOT NULL,
+    owner_type     VARCHAR(30) NOT NULL,
     user_id        BIGINT REFERENCES hxy.app_user (user_id),
     balance_points BIGINT      NOT NULL DEFAULT 0,
-    CONSTRAINT point_account_owner_type_check CHECK (owner_type IN ('USER', 'PLATFORM_ESCROW', 'PLATFORM_ISSUER')),
+    CONSTRAINT point_account_owner_type_check CHECK (owner_type IN (
+        'USER', 'USER_MARGIN', 'PLATFORM_ESCROW', 'PLATFORM_AUCTION_HOLD',
+        'PLATFORM_EXCHANGE_HOLD', 'PLATFORM_INSURANCE', 'PLATFORM_ISSUER')),
+    -- 用户类账户必须属于某个用户，平台类账户不属于任何用户
     CONSTRAINT point_account_owner_shape CHECK (
-        (owner_type = 'USER' AND user_id IS NOT NULL)
-        OR (owner_type <> 'USER' AND user_id IS NULL)),
+        (owner_type IN ('USER', 'USER_MARGIN')) = (user_id IS NOT NULL)),
     CONSTRAINT point_account_balance_check CHECK (balance_points >= 0 OR owner_type = 'PLATFORM_ISSUER'),
-    CONSTRAINT point_account_user_key UNIQUE (user_id)
+    CONSTRAINT point_account_user_key UNIQUE (user_id, owner_type)
 );
 
 CREATE UNIQUE INDEX point_account_one_platform_account
-    ON hxy.point_account (owner_type) WHERE owner_type <> 'USER';
+    ON hxy.point_account (owner_type) WHERE user_id IS NULL;
 
-INSERT INTO hxy.point_account (owner_type) VALUES ('PLATFORM_ESCROW'), ('PLATFORM_ISSUER');
+INSERT INTO hxy.point_account (owner_type) VALUES
+    ('PLATFORM_ESCROW'), ('PLATFORM_ISSUER'), ('PLATFORM_AUCTION_HOLD'),
+    ('PLATFORM_EXCHANGE_HOLD'), ('PLATFORM_INSURANCE');
 
 -- ---------------------------------------------------------------- 订单
 CREATE TABLE hxy.trade_order (
@@ -126,8 +136,11 @@ CREATE TABLE hxy.trade_order (
     buyer_id              BIGINT      NOT NULL REFERENCES hxy.app_user (user_id),
     price_snapshot_points BIGINT      NOT NULL,
     status                VARCHAR(20) NOT NULL,
+    -- 订单来源：MARKET 一口价下单；AUCTION 拍卖结拍；SPOT 交易所现货成交；FUTURES_DELIVERY 期货到期交割。
+    -- 后三种在生成订单时积分已经冻结，订单直接从"待交付"开始，没有付款期限。
+    origin                VARCHAR(20) NOT NULL DEFAULT 'MARKET',
     created_at            TIMESTAMPTZ NOT NULL,
-    payment_deadline_at   TIMESTAMPTZ NOT NULL,
+    payment_deadline_at   TIMESTAMPTZ,
     paid_at               TIMESTAMPTZ,
     delivered_at          TIMESTAMPTZ,
     auto_complete_at      TIMESTAMPTZ,
@@ -142,7 +155,11 @@ CREATE TABLE hxy.trade_order (
     CONSTRAINT trade_order_method_check CHECK (completion_method IN ('BUYER_CONFIRMED', 'AUTO')),
     CONSTRAINT trade_order_cancel_reason_check CHECK (cancel_reason IN
         ('BUYER_CANCEL_UNPAID', 'BUYER_CANCEL_REQUEST', 'NOT_RECEIVED', 'SELLER_DELIVERY_LATE')),
+    CONSTRAINT trade_order_origin_check CHECK (origin IN ('MARKET', 'AUCTION', 'SPOT', 'FUTURES_DELIVERY')),
     CONSTRAINT trade_order_deadline_check CHECK (payment_deadline_at > created_at),
+    -- 只有一口价订单有付款期限；其余来源的订单生成时就已付款
+    CONSTRAINT trade_order_deadline_shape CHECK ((origin = 'MARKET') = (payment_deadline_at IS NOT NULL)),
+    CONSTRAINT trade_order_prepaid_shape CHECK (origin = 'MARKET' OR paid_at IS NOT NULL),
     CONSTRAINT trade_order_completion_together CHECK (
         (completed_at IS NULL) = (completion_method IS NULL)),
     CONSTRAINT trade_order_cancel_together CHECK (
@@ -156,15 +173,61 @@ CREATE UNIQUE INDEX trade_order_one_active_per_listing
     ON hxy.trade_order (listing_id)
     WHERE status IN ('PENDING_PAYMENT', 'PENDING_DELIVERY', 'PENDING_RECEIPT', 'UNDER_REVIEW');
 
+-- ---------------------------------------------------------------- 转移事件类型与记账规则
+-- 复式记账的"形状"由数据描述，而不是写死在触发器里：新增一种积分转移只需插入几行规则。
+--   ref_kind     该类转移引用哪一种业务对象：NONE 不引用 / ORDER 订单（后续阶段增加出价、挂单、结算）
+--   amount_rule  每条流水金额的要求：ANY 不限 / ORDER_PRICE 等于订单价格快照
+--   min_legs、max_legs  一次转移的流水条数范围（普通转账恰好 2 条；期货盯市结算可为多条）
+CREATE TABLE hxy.transfer_event_type (
+    event_type  VARCHAR(24) PRIMARY KEY,
+    ref_kind    VARCHAR(10) NOT NULL,
+    amount_rule VARCHAR(12) NOT NULL DEFAULT 'ANY',
+    min_legs    SMALLINT    NOT NULL DEFAULT 2,
+    max_legs    SMALLINT    NOT NULL DEFAULT 2,
+    description VARCHAR(60) NOT NULL,
+    CONSTRAINT transfer_event_ref_kind_check CHECK (ref_kind IN ('NONE', 'ORDER')),
+    CONSTRAINT transfer_event_amount_rule_check CHECK (amount_rule IN ('ANY', 'ORDER_PRICE')),
+    CONSTRAINT transfer_event_legs_check CHECK (2 <= min_legs AND min_legs <= max_legs)
+);
+
+-- 每条规则：某类事件中，某类账户允许出现在哪个方向（-1 转出，+1 转入）；
+-- party 进一步要求用户账户必须属于订单的买家或卖家。
+CREATE TABLE hxy.transfer_rule (
+    event_type VARCHAR(24) NOT NULL REFERENCES hxy.transfer_event_type (event_type),
+    owner_type VARCHAR(30) NOT NULL,
+    direction  SMALLINT    NOT NULL,
+    party      VARCHAR(10) NOT NULL DEFAULT 'ANY',
+    PRIMARY KEY (event_type, owner_type, direction),
+    CONSTRAINT transfer_rule_direction_check CHECK (direction IN (-1, 1)),
+    CONSTRAINT transfer_rule_party_check CHECK (party IN ('ANY', 'BUYER', 'SELLER')),
+    CONSTRAINT transfer_rule_party_shape CHECK (party = 'ANY' OR owner_type IN ('USER', 'USER_MARGIN'))
+);
+
+INSERT INTO hxy.transfer_event_type (event_type, ref_kind, amount_rule, description) VALUES
+    ('GRANT',      'NONE',  'ANY',         '注册发放演示积分'),
+    ('PAYMENT',    'ORDER', 'ORDER_PRICE', '买家付款进入平台托管'),
+    ('SETTLEMENT', 'ORDER', 'ORDER_PRICE', '交易完成，托管转给卖家'),
+    ('REFUND',     'ORDER', 'ORDER_PRICE', '订单取消，托管原额退回买家');
+
+INSERT INTO hxy.transfer_rule (event_type, owner_type, direction, party) VALUES
+    ('GRANT',      'PLATFORM_ISSUER', -1, 'ANY'),
+    ('GRANT',      'USER',             1, 'ANY'),
+    ('PAYMENT',    'USER',            -1, 'BUYER'),
+    ('PAYMENT',    'PLATFORM_ESCROW',  1, 'ANY'),
+    ('SETTLEMENT', 'PLATFORM_ESCROW', -1, 'ANY'),
+    ('SETTLEMENT', 'USER',             1, 'SELLER'),
+    ('REFUND',     'PLATFORM_ESCROW', -1, 'ANY'),
+    ('REFUND',     'USER',             1, 'BUYER');
+
 -- ---------------------------------------------------------------- 积分转移（一次转账事件）
--- GRANT 为注册时的初始积分发放，不对应订单；其余三类必须对应订单。
+-- 业务引用采用"排他弧"：每个转移至多引用一个业务对象（后续阶段增加出价、挂单、成交、结算列），
+-- 应引用哪一种由事件类型的 ref_kind 决定，由触发器 transfer_ref_shape 校验。
 CREATE TABLE hxy.point_transfer (
     transfer_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    order_id    BIGINT REFERENCES hxy.trade_order (order_id),
-    event_type  VARCHAR(20) NOT NULL,
+    event_type  VARCHAR(24) NOT NULL REFERENCES hxy.transfer_event_type (event_type),
     occurred_at TIMESTAMPTZ NOT NULL,
-    CONSTRAINT point_transfer_event_check CHECK (event_type IN ('GRANT', 'PAYMENT', 'SETTLEMENT', 'REFUND')),
-    CONSTRAINT point_transfer_order_shape CHECK ((event_type = 'GRANT') = (order_id IS NULL)),
+    order_id    BIGINT REFERENCES hxy.trade_order (order_id),
+    CONSTRAINT point_transfer_one_ref CHECK (num_nonnulls(order_id) <= 1),
     CONSTRAINT point_transfer_order_event_key UNIQUE (order_id, event_type)
 );
 

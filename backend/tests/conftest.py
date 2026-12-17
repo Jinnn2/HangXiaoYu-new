@@ -1,4 +1,4 @@
-"""API 测试：每次运行新建一个测试数据库并安装 db/01~09。
+"""API 测试：每次运行新建一个测试数据库并安装 db/01~10。
 
 需要一个可连接的 PostgreSQL（有建库权限），通过环境变量指定：
     HXY_TEST_ADMIN_URL=postgresql://postgres:密码@127.0.0.1:5432/postgres
@@ -15,7 +15,7 @@ TEST_DB = "hxy_api_test"
 DB_DIR = Path(__file__).resolve().parents[2] / "db"
 FILES = ["01_schema.sql", "02_indexes.sql", "03_triggers.sql", "04_functions_user.sql",
          "05_functions_listing.sql", "06_functions_valuation.sql", "07_functions_trade.sql",
-         "08_views.sql", "09_seed.sql"]
+         "08_views.sql", "10_live.sql", "09_seed.sql"]
 
 with psycopg.connect(ADMIN_URL, autocommit=True) as conn:
     conn.execute(f"DROP DATABASE IF EXISTS {TEST_DB} WITH (FORCE)")

@@ -25,6 +25,8 @@ SECRET_KEY = os.environ.get("HXY_SECRET_KEY", "dev-only-change-me")
 AUTO_COMPLETE_SECONDS = int(os.environ.get("HXY_AUTO_COMPLETE_SECONDS", str(24 * 3600)))
 # 后台定时任务间隔（秒）；设为 0 关闭
 TASK_INTERVAL_SECONDS = int(os.environ.get("HXY_TASK_INTERVAL_SECONDS", "30"))
+# 是否监听数据库实时通知（LISTEN hxy_live）并通过 /api/live/stream 推送；设为 0 关闭
+LIVE_ENABLED = os.environ.get("HXY_LIVE_ENABLED", "1") != "0"
 # 前端构建产物目录（存在时由后端一并提供）
 FRONTEND_DIST = Path(os.environ.get(
     "HXY_FRONTEND_DIST", Path(__file__).resolve().parents[2] / "frontend" / "dist")).resolve()

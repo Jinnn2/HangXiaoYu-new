@@ -19,7 +19,8 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from . import config
 from .db import BusinessError, fetch_one, fetch_value, pool, to_business_error
-from .routers import admin, auth, dashboard, listings, orders, valuations
+from .live import hub
+from .routers import admin, auth, dashboard, listings, live, orders, valuations
 
 log = logging.getLogger("hangxiaoyu")
 
@@ -39,10 +40,13 @@ async def scheduler() -> None:
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     pool.open(wait=True)
+    if config.LIVE_ENABLED:
+        hub.start()
     task = asyncio.create_task(scheduler()) if config.TASK_INTERVAL_SECONDS > 0 else None
     yield
     if task:
         task.cancel()
+    hub.stop()
     pool.close()
 
 
@@ -72,7 +76,8 @@ async def validation_error_handler(_: Request, exc: RequestValidationError):
     return JSONResponse({"detail": f"参数 {field} 不正确：{first.get('msg', '')}"}, status_code=422)
 
 
-for r in (auth.router, listings.router, orders.router, valuations.router, admin.router, dashboard.router):
+for r in (auth.router, listings.router, orders.router, valuations.router, admin.router, dashboard.router,
+          live.router):
     app.include_router(r)
 
 

@@ -85,9 +85,10 @@ LANGUAGE plpgsql AS $$
 BEGIN
     IF NEW.listing_id <> OLD.listing_id OR NEW.buyer_id <> OLD.buyer_id
        OR NEW.price_snapshot_points <> OLD.price_snapshot_points
+       OR NEW.origin <> OLD.origin
        OR NEW.created_at <> OLD.created_at
-       OR NEW.payment_deadline_at <> OLD.payment_deadline_at THEN
-        RAISE EXCEPTION '订单 % 的商品、买家、价格快照和时间期限不可修改', OLD.order_id
+       OR NEW.payment_deadline_at IS DISTINCT FROM OLD.payment_deadline_at THEN
+        RAISE EXCEPTION '订单 % 的商品、买家、价格快照、来源和时间期限不可修改', OLD.order_id
             USING ERRCODE = '23514';
     END IF;
     IF OLD.status IN ('COMPLETED', 'CANCELED', 'PAYMENT_EXPIRED') THEN
@@ -121,20 +122,49 @@ BEFORE DELETE ON hxy.trade_order
 FOR EACH ROW EXECUTE FUNCTION hxy.trg_reject_delete();
 
 -- =====================================================================
--- T5 复式记账完整性：每次转移恰好两条流水，方向、账户、金额正确（提交时检查）
+-- T5 复式记账完整性（提交时检查），分两层：
+--   通用不变量：流水条数在事件允许范围内、合计为 0（每条 ≠ 0、同一转移内账户不重复由表约束保证）；
+--   形状规则：每条流水的账户类型与方向必须出现在 transfer_rule 中，用户账户须是规则要求的买家 / 卖家，
+--             金额须符合事件的 amount_rule。规则是数据，新增事件只需插入规则行。
 -- =====================================================================
+
+-- 转移的业务引用必须与事件类型的 ref_kind 一致（排他弧，插入时立即检查）。
+CREATE FUNCTION hxy.trg_transfer_ref_shape() RETURNS TRIGGER
+LANGUAGE plpgsql AS $$
+DECLARE
+    v_kind TEXT;
+BEGIN
+    SELECT ref_kind INTO v_kind FROM hxy.transfer_event_type WHERE event_type = NEW.event_type;
+    IF NOT FOUND THEN
+        RETURN NEW;  -- 未知事件类型交给外键约束报错
+    END IF;
+    IF (v_kind = 'NONE' AND num_nonnulls(NEW.order_id) <> 0)
+       OR (v_kind = 'ORDER' AND NEW.order_id IS NULL) THEN
+        RAISE EXCEPTION '% 类转移的业务引用不正确（应引用：%）', NEW.event_type, v_kind
+            USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE TRIGGER transfer_ref_shape
+BEFORE INSERT ON hxy.point_transfer
+FOR EACH ROW EXECUTE FUNCTION hxy.trg_transfer_ref_shape();
+
 CREATE FUNCTION hxy.trg_assert_transfer_complete() RETURNS TRIGGER
 LANGUAGE plpgsql AS $$
 DECLARE
-    v_id       BIGINT := NEW.transfer_id;
-    v_transfer RECORD;
-    v_rows     INTEGER;
-    v_correct  INTEGER;
-    v_amount   BIGINT;
+    v_id         BIGINT := NEW.transfer_id;
+    v_t          RECORD;
+    v_rows       INTEGER;
+    v_sum        BIGINT;
+    v_bad_shape  INTEGER;
+    v_bad_amount INTEGER;
 BEGIN
-    SELECT t.event_type, o.price_snapshot_points AS price, o.buyer_id, l.seller_id
-      INTO v_transfer
+    SELECT t.event_type, e.min_legs, e.max_legs, e.amount_rule,
+           o.price_snapshot_points AS price, o.buyer_id, l.seller_id
+      INTO v_t
       FROM hxy.point_transfer t
+      JOIN hxy.transfer_event_type e ON e.event_type = t.event_type
       LEFT JOIN hxy.trade_order o ON o.order_id = t.order_id
       LEFT JOIN hxy.listing l ON l.listing_id = o.listing_id
      WHERE t.transfer_id = v_id;
@@ -142,36 +172,37 @@ BEGIN
         RAISE EXCEPTION '流水引用的转移 % 不存在', v_id USING ERRCODE = '23514';
     END IF;
 
-    IF v_transfer.event_type = 'GRANT' THEN
-        -- 发放：发行账户 −x，某个用户账户 +x
-        SELECT COUNT(*),
-               COUNT(*) FILTER (WHERE (a.owner_type = 'PLATFORM_ISSUER' AND b.delta_points < 0)
-                                   OR (a.owner_type = 'USER' AND b.delta_points > 0)),
-               SUM(b.delta_points)
-          INTO v_rows, v_correct, v_amount
-          FROM hxy.balance_ledger b JOIN hxy.point_account a ON a.account_id = b.account_id
-         WHERE b.transfer_id = v_id;
-        IF v_rows <> 2 OR v_correct <> 2 OR v_amount <> 0 THEN
-            RAISE EXCEPTION '发放转移 % 的流水不完整或方向错误', v_id USING ERRCODE = '23514';
-        END IF;
-        RETURN NULL;
-    END IF;
-
-    SELECT COUNT(*), COUNT(*) FILTER (WHERE
-        (v_transfer.event_type = 'PAYMENT' AND (
-            (a.owner_type = 'USER' AND a.user_id = v_transfer.buyer_id AND b.delta_points = -v_transfer.price)
-            OR (a.owner_type = 'PLATFORM_ESCROW' AND b.delta_points = v_transfer.price)))
-        OR (v_transfer.event_type = 'SETTLEMENT' AND (
-            (a.owner_type = 'PLATFORM_ESCROW' AND b.delta_points = -v_transfer.price)
-            OR (a.owner_type = 'USER' AND a.user_id = v_transfer.seller_id AND b.delta_points = v_transfer.price)))
-        OR (v_transfer.event_type = 'REFUND' AND (
-            (a.owner_type = 'PLATFORM_ESCROW' AND b.delta_points = -v_transfer.price)
-            OR (a.owner_type = 'USER' AND a.user_id = v_transfer.buyer_id AND b.delta_points = v_transfer.price))))
-      INTO v_rows, v_correct
-      FROM hxy.balance_ledger b JOIN hxy.point_account a ON a.account_id = b.account_id
+    SELECT COUNT(*),
+           COALESCE(SUM(b.delta_points), 0),
+           COUNT(*) FILTER (WHERE r.event_type IS NULL
+                               OR (r.party = 'BUYER'  AND a.user_id IS DISTINCT FROM v_t.buyer_id)
+                               OR (r.party = 'SELLER' AND a.user_id IS DISTINCT FROM v_t.seller_id)),
+           COUNT(*) FILTER (WHERE v_t.amount_rule = 'ORDER_PRICE'
+                              AND abs(b.delta_points) IS DISTINCT FROM v_t.price)
+      INTO v_rows, v_sum, v_bad_shape, v_bad_amount
+      FROM hxy.balance_ledger b
+      JOIN hxy.point_account a ON a.account_id = b.account_id
+      LEFT JOIN hxy.transfer_rule r
+             ON r.event_type = v_t.event_type
+            AND r.owner_type = a.owner_type
+            AND r.direction = sign(b.delta_points)
      WHERE b.transfer_id = v_id;
-    IF v_rows <> 2 OR v_correct <> 2 THEN
-        RAISE EXCEPTION '转移 % 的流水不完整，或账户、方向、金额错误', v_id USING ERRCODE = '23514';
+
+    IF v_rows < v_t.min_legs OR v_rows > v_t.max_legs THEN
+        RAISE EXCEPTION '转移 %（%）的流水不完整：应有 %~% 条，实际 % 条',
+            v_id, v_t.event_type, v_t.min_legs, v_t.max_legs, v_rows USING ERRCODE = '23514';
+    END IF;
+    IF v_sum <> 0 THEN
+        RAISE EXCEPTION '转移 %（%）的流水合计为 %，复式记账要求合计为 0', v_id, v_t.event_type, v_sum
+            USING ERRCODE = '23514';
+    END IF;
+    IF v_bad_shape > 0 THEN
+        RAISE EXCEPTION '转移 %（%）有 % 条流水的账户或方向不符合记账规则', v_id, v_t.event_type, v_bad_shape
+            USING ERRCODE = '23514';
+    END IF;
+    IF v_bad_amount > 0 THEN
+        RAISE EXCEPTION '转移 %（%）的金额与订单价格快照不一致', v_id, v_t.event_type
+            USING ERRCODE = '23514';
     END IF;
     RETURN NULL;
 END $$;

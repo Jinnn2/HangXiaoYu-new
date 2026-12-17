@@ -77,7 +77,7 @@ def change_password(body: PasswordIn, user=Depends(current_user)):
 @router.get("/me/ledger")
 def my_ledger(user=Depends(current_user)):
     return fetch_all(
-        "SELECT ledger_id, transfer_id, order_id, event_type, occurred_at, delta_points, listing_title "
+        "SELECT ledger_id, transfer_id, order_id, auction_id, event_type, occurred_at, delta_points, listing_title "
         "FROM hxy.v_account_statement WHERE user_id = %s "
         "ORDER BY occurred_at DESC, ledger_id DESC LIMIT 200",
         (user["user_id"],),

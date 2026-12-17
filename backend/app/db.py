@@ -75,6 +75,10 @@ CONSTRAINT_MESSAGES = {
     "point_transfer_one_terminal_per_order": "该订单已结算或已退款",
     "order_review_one_open_per_order": "该订单已有正在处理的核实",
     "valuation_original_check": "原价必须是正整数",
+    "auction_one_open_per_listing": "该商品已有进行中的拍卖",
+    "auction_bid_one_leader": "有人同时出价，请刷新后重试",
+    "auction_price_check": "起拍价和加价幅度必须是正整数",
+    "auction_reserve_check": "保留价不能低于起拍价",
 }
 
 

@@ -20,7 +20,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from . import config
 from .db import BusinessError, fetch_one, fetch_value, pool, to_business_error
 from .live import hub
-from .routers import admin, auth, dashboard, listings, live, orders, valuations
+from .routers import admin, auctions, auth, dashboard, listings, live, orders, valuations
 
 log = logging.getLogger("hangxiaoyu")
 
@@ -37,14 +37,30 @@ async def scheduler() -> None:
             log.exception("定时任务执行失败")
 
 
+async def auction_closer() -> None:
+    """拍卖到点要立刻落槌，单独用更短的间隔调用结拍（只扫描部分索引中开放的拍卖，开销很小）。"""
+    while True:
+        await asyncio.sleep(config.AUCTION_CLOSE_INTERVAL_SECONDS)
+        try:
+            closed = await asyncio.to_thread(fetch_value, "SELECT hxy.close_due_auctions()")
+            if closed:
+                log.info("结拍 %s 场", closed)
+        except Exception:  # noqa: BLE001
+            log.exception("结拍任务执行失败")
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     pool.open(wait=True)
     if config.LIVE_ENABLED:
         hub.start()
-    task = asyncio.create_task(scheduler()) if config.TASK_INTERVAL_SECONDS > 0 else None
+    tasks = []
+    if config.TASK_INTERVAL_SECONDS > 0:
+        tasks.append(asyncio.create_task(scheduler()))
+    if config.AUCTION_CLOSE_INTERVAL_SECONDS > 0:
+        tasks.append(asyncio.create_task(auction_closer()))
     yield
-    if task:
+    for task in tasks:
         task.cancel()
     hub.stop()
     pool.close()
@@ -76,7 +92,7 @@ async def validation_error_handler(_: Request, exc: RequestValidationError):
     return JSONResponse({"detail": f"参数 {field} 不正确：{first.get('msg', '')}"}, status_code=422)
 
 
-for r in (auth.router, listings.router, orders.router, valuations.router, admin.router, dashboard.router,
+for r in (auth.router, listings.router, auctions.router, orders.router, valuations.router, admin.router, dashboard.router,
           live.router):
     app.include_router(r)
 

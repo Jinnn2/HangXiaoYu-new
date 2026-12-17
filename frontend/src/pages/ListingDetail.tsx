@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { ChevronLeft, Clock, Heart, Lock, Pencil, ShieldCheck, ShoppingBag, Tag } from "lucide-react";
+import { ChevronLeft, Clock, Gavel, Heart, Lock, Pencil, ShieldCheck, ShoppingBag, Tag } from "lucide-react";
 import { del, get, post, put, type ListingDetail, type OrderDetail } from "../api";
 import { useAuth } from "../auth";
+import { CreateAuctionModal } from "../auction";
 import { CONDITION_LABEL, Cover, ListingStatusBadge, Modal, PageLoading, Points, fmtTime, timeAgo, useAction } from "../ui";
 
 function PriceChart({ history }: { history: ListingDetail["price_history"] }) {
@@ -42,6 +43,7 @@ export default function ListingDetailPage() {
   const [item, setItem] = useState<ListingDetail | null>(null);
   const [error, setError] = useState("");
   const [confirm, setConfirm] = useState(false);
+  const [auctionOpen, setAuctionOpen] = useState(false);
   const { busy, run } = useAction();
 
   const load = useCallback(() => get<ListingDetail>(`/listings/${id}`).then(setItem).catch((e) => setError(e.message)), [id]);
@@ -109,10 +111,19 @@ export default function ListingDetailPage() {
             </div>
 
             <div className="mt-6 space-y-2">
-              {item.my_active_order_id ? (
+              {item.active_auction_id ? (
+                <Link to={`/auctions/${item.active_auction_id}`} className="btn w-full bg-gradient-to-r from-orange-500 to-rose-500 py-3 text-base text-white shadow-sm shadow-orange-500/30">
+                  <Gavel className="size-5" />{mine ? "查看我的拍卖" : "进入拍卖厅出价"}
+                </Link>
+              ) : item.my_active_order_id ? (
                 <Link to={`/orders/${item.my_active_order_id}`} className="btn-primary w-full py-3">查看我的订单</Link>
               ) : mine ? (
-                <Link to={`/sell/${item.listing_id}`} className="btn-secondary w-full py-3"><Pencil className="size-4" />管理这件商品</Link>
+                <>
+                  <Link to={`/sell/${item.listing_id}`} className="btn-secondary w-full py-3"><Pencil className="size-4" />管理这件商品</Link>
+                  {["ON_SALE", "OFF_SHELF"].includes(item.status) && !item.relist_blocked && (
+                    <button onClick={() => setAuctionOpen(true)} className="btn w-full border border-orange-200 bg-orange-50 py-3 text-orange-700 hover:bg-orange-100"><Gavel className="size-4" />改为拍卖</button>
+                  )}
+                </>
               ) : (
                 <button className="btn-primary w-full py-3 text-base" disabled={!canBuy} onClick={() => (me ? setConfirm(true) : navigate(`/login?next=/listings/${item.listing_id}`))}>
                   {canBuy ? <><ShoppingBag className="size-5" />立即购买</> : <><Lock className="size-4" />{item.status === "SOLD" ? "已售出" : "暂不可购买"}</>}
@@ -141,6 +152,9 @@ export default function ListingDetailPage() {
           </Link>
         </div>
       </div>
+
+      <CreateAuctionModal open={auctionOpen} onClose={() => setAuctionOpen(false)} listingId={item.listing_id}
+        suggestedPrice={item.current_price_points} onCreated={(a) => navigate(`/auctions/${a.auction_id}`)} />
 
       <Modal open={confirm} onClose={() => setConfirm(false)} title="确认下单" footer={
         <>

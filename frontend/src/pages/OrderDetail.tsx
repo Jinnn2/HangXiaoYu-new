@@ -88,7 +88,7 @@ export default function OrderDetailPage() {
             <Cover title={o.listing_title} category={o.category_name} imageUrl={o.image_url} className="size-24 shrink-0 rounded-xl" small />
             <div className="min-w-0">
               <p className="font-semibold text-slate-800 hover:text-brand-700">{o.listing_title}</p>
-              <div className="mt-1"><OrderStatusBadge status={o.status} /></div>
+              <div className="mt-1 flex flex-wrap gap-1.5"><OrderStatusBadge status={o.status} />{o.origin === "AUCTION" && <span className="chip bg-orange-50 text-orange-700 ring-1 ring-inset ring-orange-600/20">拍卖成交</span>}</div>
               <div className="mt-2"><Points value={o.price_snapshot_points} /></div>
             </div>
           </Link>
@@ -137,7 +137,7 @@ export default function OrderDetailPage() {
                   <li key={i} className="flex items-center justify-between">
                     <span className="text-slate-600">
                       <span className="chip mr-2 bg-slate-100 text-slate-600">{LEDGER_EVENT[t.event_type]}</span>
-                      {t.owner_type === "PLATFORM_ESCROW" ? "平台托管" : t.user_id === o.buyer_id ? "买家" : "卖家"}
+                      {t.owner_type === "PLATFORM_ESCROW" ? "平台托管" : t.owner_type === "PLATFORM_AUCTION_HOLD" ? "拍卖冻结" : t.user_id === o.buyer_id ? "买家" : "卖家"}
                     </span>
                     <span className={`font-semibold tabular-nums ${t.delta_points > 0 ? "text-emerald-600" : "text-slate-500"}`}>{t.delta_points > 0 ? "+" : ""}{t.delta_points}</span>
                   </li>

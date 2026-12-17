@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1760" height="1220" viewBox="0 0 1760 1220">
-<rect width="1760" height="1220" fill="#ffffff"/>
-<text x="880.0" y="34" dy="0.35em" text-anchor="middle" font-size="22" fill="#0f172a" font-weight="700" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">航小鱼 基本 E-R 图（全局）</text>
-<text x="880.0" y="1198" dy="0.35em" text-anchor="middle" font-size="13" fill="#64748b" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">13 个实体、18 个联系；只标出主键，完整属性见各局部 E-R 图与关系模式。粗线 = 全参与</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="2260" height="1340" viewBox="0 0 2260 1340">
+<rect width="2260" height="1340" fill="#ffffff"/>
+<text x="1130.0" y="34" dy="0.35em" text-anchor="middle" font-size="22" fill="#0f172a" font-weight="700" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">航小鱼 基本 E-R 图（全局）</text>
+<text x="1130.0" y="1318" dy="0.35em" text-anchor="middle" font-size="13" fill="#64748b" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">15 个实体、23 个联系；只标出主键，完整属性见各局部 E-R 图与关系模式。粗线 = 全参与</text>
 <path d="M180,160 L470,160" fill="none" stroke="#334155" stroke-width="1.8"/>
 <path d="M760,160 L470,160" fill="none" stroke="#334155" stroke-width="3.2"/>
 <path d="M760,160 L1040,160" fill="none" stroke="#334155" stroke-width="1.8"/>
@@ -38,19 +38,31 @@
 <path d="M1320,900 L1480,1000" fill="none" stroke="#334155" stroke-width="3.2"/>
 <path d="M1640,1000 L1640,1075" fill="none" stroke="#334155" stroke-width="1.8"/>
 <path d="M1640,1150 L1640,1075" fill="none" stroke="#334155" stroke-width="3.2"/>
+<path d="M760,160 L880,118 L1990,118 L1990,250" fill="none" stroke="#334155" stroke-width="1.8"/>
+<path d="M1990,520 L1990,250" fill="none" stroke="#334155" stroke-width="3.2"/>
+<path d="M1990,520 L1810,520" fill="none" stroke="#334155" stroke-width="1.8"/>
+<path d="M1320,520 L1810,520" fill="none" stroke="#334155" stroke-width="1.8"/>
+<path d="M1990,520 L1990,710" fill="none" stroke="#334155" stroke-width="1.8"/>
+<path d="M1990,900 L1990,710" fill="none" stroke="#334155" stroke-width="3.2"/>
+<path d="M760,520 L560,600 L560,1270 L2160,1270 L2160,900" fill="none" stroke="#334155" stroke-width="1.8"/>
+<path d="M1990,900 L2160,900" fill="none" stroke="#334155" stroke-width="3.2"/>
+<path d="M1990,900 L1660,900" fill="none" stroke="#334155" stroke-width="1.8"/>
+<path d="M1320,900 L1660,900" fill="none" stroke="#334155" stroke-width="1.8"/>
 <line x1="860" y1="340" x2="960" y2="420" stroke="#94a3b8" stroke-width="1.2"/>
 <line x1="180" y1="160" x2="180" y2="80" stroke="#94a3b8" stroke-width="1.2"/>
 <line x1="760" y1="160" x2="760" y2="80" stroke="#94a3b8" stroke-width="1.2"/>
 <line x1="1320" y1="160" x2="1320" y2="80" stroke="#94a3b8" stroke-width="1.2"/>
 <line x1="180" y1="520" x2="180" y2="610" stroke="#94a3b8" stroke-width="1.2"/>
-<line x1="760" y1="520" x2="640" y2="600" stroke="#94a3b8" stroke-width="1.2"/>
+<line x1="760" y1="520" x2="640" y2="440" stroke="#94a3b8" stroke-width="1.2"/>
 <line x1="1320" y1="520" x2="1200" y2="600" stroke="#94a3b8" stroke-width="1.2"/>
-<line x1="1620" y1="330" x2="1620" y2="250" stroke="#94a3b8" stroke-width="1.2"/>
+<line x1="1620" y1="330" x2="1780" y2="330" stroke="#94a3b8" stroke-width="1.2"/>
 <line x1="1620" y1="760" x2="1620" y2="850" stroke="#94a3b8" stroke-width="1.2"/>
-<line x1="760" y1="900" x2="600" y2="900" stroke="#94a3b8" stroke-width="1.2"/>
+<line x1="760" y1="900" x2="660" y2="820" stroke="#94a3b8" stroke-width="1.2"/>
 <line x1="1040" y1="900" x2="1040" y2="820" stroke="#94a3b8" stroke-width="1.2"/>
 <line x1="1320" y1="900" x2="1450" y2="1085" stroke="#94a3b8" stroke-width="1.2"/>
 <line x1="1640" y1="1000" x2="1480" y2="1170" stroke="#94a3b8" stroke-width="1.2"/>
+<line x1="1990" y1="520" x2="2150" y2="520" stroke="#94a3b8" stroke-width="1.2"/>
+<line x1="1990" y1="900" x2="1990" y2="1010" stroke="#94a3b8" stroke-width="1.2"/>
 <rect x="132.0" y="136" width="96" height="48" fill="#eef5ff" stroke="#1d4ed8" stroke-width="2"/><text x="180" y="160" dy="0.35em" text-anchor="middle" font-size="17" fill="#0f172a" font-weight="700" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">分类</text>
 <rect x="712.0" y="136" width="96" height="48" fill="#eef5ff" stroke="#1d4ed8" stroke-width="2"/><text x="760" y="160" dy="0.35em" text-anchor="middle" font-size="17" fill="#0f172a" font-weight="700" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">商品</text>
 <rect x="1262.0" y="136" width="116" height="48" fill="#eef5ff" stroke="#1d4ed8" stroke-width="2"/><rect x="1266.0" y="140" width="108" height="40" fill="none" stroke="#1d4ed8" stroke-width="1.2"/><text x="1320" y="160" dy="0.35em" text-anchor="middle" font-size="17" fill="#0f172a" font-weight="700" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">价格历史</text>
@@ -80,6 +92,13 @@
 <polygon points="900,953.0 946.0,980 900,1007.0 854.0,980" fill="#fff7ed" stroke="#c2410c" stroke-width="2"/><text x="900" y="980" dy="0.35em" text-anchor="middle" font-size="15" fill="#7c2d12" font-weight="700" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">记入</text>
 <polygon points="1180,953.0 1226.0,980 1180,1007.0 1134.0,980" fill="#fff7ed" stroke="#c2410c" stroke-width="2"/><text x="1180" y="980" dy="0.35em" text-anchor="middle" font-size="15" fill="#7c2d12" font-weight="700" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">包含</text>
 <polygon points="1320,683.0 1366.0,710 1320,737.0 1274.0,710" fill="#fff7ed" stroke="#c2410c" stroke-width="2"/><text x="1320" y="710" dy="0.35em" text-anchor="middle" font-size="15" fill="#7c2d12" font-weight="700" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">产生</text>
+<rect x="1942.0" y="496" width="96" height="48" fill="#eef5ff" stroke="#1d4ed8" stroke-width="2"/><text x="1990" y="520" dy="0.35em" text-anchor="middle" font-size="17" fill="#0f172a" font-weight="700" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">拍卖</text>
+<rect x="1942.0" y="876" width="96" height="48" fill="#eef5ff" stroke="#1d4ed8" stroke-width="2"/><text x="1990" y="900" dy="0.35em" text-anchor="middle" font-size="17" fill="#0f172a" font-weight="700" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">出价</text>
+<polygon points="1990,223.0 2036.0,250 1990,277.0 1944.0,250" fill="#fff7ed" stroke="#c2410c" stroke-width="2"/><text x="1990" y="250" dy="0.35em" text-anchor="middle" font-size="15" fill="#7c2d12" font-weight="700" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">上拍</text>
+<polygon points="1810,493.0 1856.0,520 1810,547.0 1764.0,520" fill="#fff7ed" stroke="#c2410c" stroke-width="2"/><text x="1810" y="520" dy="0.35em" text-anchor="middle" font-size="15" fill="#7c2d12" font-weight="700" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">生成</text>
+<polygon points="1990,683.0 2036.0,710 1990,737.0 1944.0,710" fill="#fff7ed" stroke="#c2410c" stroke-width="2"/><text x="1990" y="710" dy="0.35em" text-anchor="middle" font-size="15" fill="#7c2d12" font-weight="700" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">竞价</text>
+<polygon points="2160,873.0 2206.0,900 2160,927.0 2114.0,900" fill="#fff7ed" stroke="#c2410c" stroke-width="2"/><text x="2160" y="900" dy="0.35em" text-anchor="middle" font-size="15" fill="#7c2d12" font-weight="700" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">出价</text>
+<polygon points="1660,873.0 1706.0,900 1660,927.0 1614.0,900" fill="#fff7ed" stroke="#c2410c" stroke-width="2"/><text x="1660" y="900" dy="0.35em" text-anchor="middle" font-size="15" fill="#7c2d12" font-weight="700" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">冻结</text>
 <polygon points="1480,973.0 1526.0,1000 1480,1027.0 1434.0,1000" fill="#fff7ed" stroke="#c2410c" stroke-width="2"/><text x="1480" y="1000" dy="0.35em" text-anchor="middle" font-size="15" fill="#7c2d12" font-weight="700" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">归类</text>
 <polygon points="1640,1048.0 1686.0,1075 1640,1102.0 1594.0,1075" fill="#fff7ed" stroke="#c2410c" stroke-width="2"/><text x="1640" y="1075" dy="0.35em" text-anchor="middle" font-size="15" fill="#7c2d12" font-weight="700" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">约束</text>
 <circle cx="261.2" cy="160.0" r="11" fill="#fff"/><text x="261.2" y="160.0" dy="0.35em" text-anchor="middle" font-size="15" fill="#b91c1c" font-weight="700" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">1</text>
@@ -118,17 +137,29 @@
 <circle cx="1364.8" cy="928.0" r="11" fill="#fff"/><text x="1364.8" y="928.0" dy="0.35em" text-anchor="middle" font-size="15" fill="#b91c1c" font-weight="700" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">N</text>
 <circle cx="1640.0" cy="1021.0" r="11" fill="#fff"/><text x="1640.0" y="1021.0" dy="0.35em" text-anchor="middle" font-size="15" fill="#b91c1c" font-weight="700" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">1</text>
 <circle cx="1640.0" cy="1129.0" r="11" fill="#fff"/><text x="1640.0" y="1129.0" dy="0.35em" text-anchor="middle" font-size="15" fill="#b91c1c" font-weight="700" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">N</text>
+<circle cx="793.6" cy="148.24" r="11" fill="#fff"/><text x="793.6" y="148.24" dy="0.35em" text-anchor="middle" font-size="15" fill="#b91c1c" font-weight="700" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">1</text>
+<circle cx="1990.0" cy="444.4" r="11" fill="#fff"/><text x="1990.0" y="444.4" dy="0.35em" text-anchor="middle" font-size="15" fill="#b91c1c" font-weight="700" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">N</text>
+<circle cx="1939.6" cy="520.0" r="11" fill="#fff"/><text x="1939.6" y="520.0" dy="0.35em" text-anchor="middle" font-size="15" fill="#b91c1c" font-weight="700" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">1</text>
+<circle cx="1457.2" cy="520.0" r="11" fill="#fff"/><text x="1457.2" y="520.0" dy="0.35em" text-anchor="middle" font-size="15" fill="#b91c1c" font-weight="700" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">1</text>
+<circle cx="1990.0" cy="573.2" r="11" fill="#fff"/><text x="1990.0" y="573.2" dy="0.35em" text-anchor="middle" font-size="15" fill="#b91c1c" font-weight="700" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">1</text>
+<circle cx="1990.0" cy="846.8" r="11" fill="#fff"/><text x="1990.0" y="846.8" dy="0.35em" text-anchor="middle" font-size="15" fill="#b91c1c" font-weight="700" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">N</text>
+<circle cx="704.0" cy="542.4" r="11" fill="#fff"/><text x="704.0" y="542.4" dy="0.35em" text-anchor="middle" font-size="15" fill="#b91c1c" font-weight="700" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">1</text>
+<circle cx="2037.6" cy="900.0" r="11" fill="#fff"/><text x="2037.6" y="900.0" dy="0.35em" text-anchor="middle" font-size="15" fill="#b91c1c" font-weight="700" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">N</text>
+<circle cx="1897.6" cy="900.0" r="11" fill="#fff"/><text x="1897.6" y="900.0" dy="0.35em" text-anchor="middle" font-size="15" fill="#b91c1c" font-weight="700" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">1</text>
+<circle cx="1415.2" cy="900.0" r="11" fill="#fff"/><text x="1415.2" y="900.0" dy="0.35em" text-anchor="middle" font-size="15" fill="#b91c1c" font-weight="700" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">N</text>
 <ellipse cx="960" cy="420" rx="71.2" ry="17" fill="#fff" stroke="#64748b" stroke-width="1.3"/><text x="960" y="420" dy="0.35em" text-anchor="middle" font-size="13" fill="#334155" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">收藏时间</text>
 <ellipse cx="180" cy="80" rx="71.2" ry="17" fill="#fff" stroke="#64748b" stroke-width="1.3"/><text x="180" y="80" dy="0.35em" text-anchor="middle" font-size="13" fill="#334155" text-decoration="underline" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">分类编号</text>
 <ellipse cx="760" cy="80" rx="71.2" ry="17" fill="#fff" stroke="#64748b" stroke-width="1.3"/><text x="760" y="80" dy="0.35em" text-anchor="middle" font-size="13" fill="#334155" text-decoration="underline" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">商品编号</text>
 <ellipse cx="1320" cy="80" rx="71.2" ry="17" fill="#fff" stroke="#64748b" stroke-width="1.3"/><text x="1320" y="80" dy="0.35em" text-anchor="middle" font-size="13" fill="#334155" text-decoration="underline" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">历史编号</text>
 <ellipse cx="180" cy="610" rx="71.2" ry="17" fill="#fff" stroke="#64748b" stroke-width="1.3"/><text x="180" y="610" dy="0.35em" text-anchor="middle" font-size="13" fill="#334155" text-decoration="underline" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">估价编号</text>
-<ellipse cx="640" cy="600" rx="71.2" ry="17" fill="#fff" stroke="#64748b" stroke-width="1.3"/><text x="640" y="600" dy="0.35em" text-anchor="middle" font-size="13" fill="#334155" text-decoration="underline" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">用户编号</text>
+<ellipse cx="640" cy="440" rx="71.2" ry="17" fill="#fff" stroke="#64748b" stroke-width="1.3"/><text x="640" y="440" dy="0.35em" text-anchor="middle" font-size="13" fill="#334155" text-decoration="underline" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">用户编号</text>
 <ellipse cx="1200" cy="600" rx="71.2" ry="17" fill="#fff" stroke="#64748b" stroke-width="1.3"/><text x="1200" y="600" dy="0.35em" text-anchor="middle" font-size="13" fill="#334155" text-decoration="underline" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">订单编号</text>
-<ellipse cx="1620" cy="250" rx="71.2" ry="17" fill="#fff" stroke="#64748b" stroke-width="1.3"/><text x="1620" y="250" dy="0.35em" text-anchor="middle" font-size="13" fill="#334155" text-decoration="underline" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">核实编号</text>
+<ellipse cx="1780" cy="330" rx="71.2" ry="17" fill="#fff" stroke="#64748b" stroke-width="1.3"/><text x="1780" y="330" dy="0.35em" text-anchor="middle" font-size="13" fill="#334155" text-decoration="underline" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">核实编号</text>
 <ellipse cx="1620" cy="850" rx="100.80000000000001" ry="17" fill="#fff" stroke="#64748b" stroke-width="1.3"/><text x="1620" y="850" dy="0.35em" text-anchor="middle" font-size="13" fill="#334155" text-decoration="underline" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">评分事件编号</text>
-<ellipse cx="600" cy="900" rx="71.2" ry="17" fill="#fff" stroke="#64748b" stroke-width="1.3"/><text x="600" y="900" dy="0.35em" text-anchor="middle" font-size="13" fill="#334155" text-decoration="underline" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">账户编号</text>
+<ellipse cx="660" cy="820" rx="71.2" ry="17" fill="#fff" stroke="#64748b" stroke-width="1.3"/><text x="660" y="820" dy="0.35em" text-anchor="middle" font-size="13" fill="#334155" text-decoration="underline" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">账户编号</text>
 <ellipse cx="1040" cy="820" rx="71.2" ry="17" fill="#fff" stroke="#64748b" stroke-width="1.3"/><text x="1040" y="820" dy="0.35em" text-anchor="middle" font-size="13" fill="#334155" text-decoration="underline" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">流水编号</text>
 <ellipse cx="1450" cy="1085" rx="71.2" ry="17" fill="#fff" stroke="#64748b" stroke-width="1.3"/><text x="1450" y="1085" dy="0.35em" text-anchor="middle" font-size="13" fill="#334155" text-decoration="underline" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">转移编号</text>
 <ellipse cx="1480" cy="1170" rx="71.2" ry="17" fill="#fff" stroke="#64748b" stroke-width="1.3"/><text x="1480" y="1170" dy="0.35em" text-anchor="middle" font-size="13" fill="#334155" text-decoration="underline" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">事件类型</text>
+<ellipse cx="2150" cy="520" rx="71.2" ry="17" fill="#fff" stroke="#64748b" stroke-width="1.3"/><text x="2150" y="520" dy="0.35em" text-anchor="middle" font-size="13" fill="#334155" text-decoration="underline" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">拍卖编号</text>
+<ellipse cx="1990" cy="1010" rx="71.2" ry="17" fill="#fff" stroke="#64748b" stroke-width="1.3"/><text x="1990" y="1010" dy="0.35em" text-anchor="middle" font-size="13" fill="#334155" text-decoration="underline" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">出价编号</text>
 </svg>

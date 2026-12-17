@@ -194,11 +194,47 @@ def local_points():
            "每次转移 ≥ 2 条流水且合计为 0，流水的账户类型与方向须符合所属事件类型的记账规则（弱实体，部分键：账户类型 + 方向）")
 
 
+def local_auction():
+    d = Diagram(1760, 1120, "局部 E-R 图（四）：拍卖子系统")
+    d.entity("L", 200, 470, "商品")
+    d.entity("AU", 800, 470, "拍卖")
+    d.entity("O", 1460, 470, "订单")
+    d.entity("U", 200, 850, "用户")
+    d.entity("BID", 800, 850, "出价")
+    d.entity("T", 1460, 850, "积分转移")
+    d.relation("list", 480, 470, "上拍")
+    d.relation("gen", 1130, 470, "生成")
+    d.relation("compete", 800, 660, "竞价")
+    d.relation("bid", 480, 850, "出价")
+    d.relation("hold", 1130, 850, "冻结")
+    d.link("L", "list", "1"); d.link("AU", "list", "N", total=True)
+    d.link("AU", "gen", "1"); d.link("O", "gen", "1")
+    d.link("AU", "compete", "1"); d.link("BID", "compete", "N", total=True)
+    d.link("U", "bid", "1"); d.link("BID", "bid", "N", total=True)
+    d.link("BID", "hold", "1"); d.link("T", "hold", "N")
+    # 拍卖的属性沿上半圆交错排列（内外两圈），避免连线穿过椭圆
+    labels = ["拍卖编号", "起拍价", "加价幅度", "保留价", "开始时间", "原定结束", "结束时间", "顺延次数", "状态", "结拍时间"]
+    n = len(labels)
+    for i, label in enumerate(labels):
+        ang = math.pi * (1.1 + 0.8 * i / (n - 1))
+        r = 230 if i % 2 else 340
+        d.attr_at("AU", label, 800 + r * math.cos(ang), 470 + r * math.sin(ang) * 0.95, key=(i == 0))
+    d.attr_at("L", "商品编号", 200, 380, key=True)
+    d.attr_at("O", "订单编号", 1460, 380, key=True)
+    d.attr_at("O", "来源", 1460, 560)
+    d.attr_at("U", "用户编号", 200, 760, key=True)
+    d.row("BID", ["出价编号", "金额", "出价时间", "状态"], 1010, 800, 150)
+    d.attr_at("T", "转移编号", 1460, 940, key=True)
+    d.attr_at("T", "事件类型", 1640, 850)
+    d.save("er_local_4_auction", "一件商品可先后多次上拍，但同时至多一场开放；成交的拍卖恰好生成一张来源为“拍卖”的订单（1:1）；"
+           "每条出价至多冻结一次、退回一次（积分转移的业务引用为出价）")
+
+
 # =====================================================================
 # 基本 E-R 图（合并、消除冗余后的全局图，仅保留主键）
 # =====================================================================
 def basic():
-    d = Diagram(1760, 1220, "航小鱼 基本 E-R 图（全局）")
+    d = Diagram(2260, 1340, "航小鱼 基本 E-R 图（全局）")
     d.entity("C", 180, 160, "分类")
     d.entity("L", 760, 160, "商品")
     d.entity("PH", 1320, 160, "价格历史", weak=True)
@@ -228,6 +264,13 @@ def basic():
     d.relation("post", 900, 980, "记入")
     d.relation("contain", 1180, 980, "包含")
     d.relation("produce", 1320, 710, "产生")
+    d.entity("AU", 1990, 520, "拍卖")
+    d.entity("BID", 1990, 900, "出价")
+    d.relation("list", 1990, 250, "上拍")
+    d.relation("gen", 1810, 520, "生成")
+    d.relation("compete", 1990, 710, "竞价")
+    d.relation("bid", 2160, 900, "出价")
+    d.relation("hold", 1660, 900, "冻结")
     d.relation("classify", 1480, 1000, "归类")
     d.relation("constrain", 1640, 1075, "约束")
     d.link("C", "belong", "1"); d.link("L", "belong", "N", total=True)
@@ -248,17 +291,24 @@ def basic():
     d.link("O", "produce", "1"); d.link("T", "produce", "N")
     d.link("E", "classify", "1"); d.link("T", "classify", "N", total=True)
     d.link("E", "constrain", "1"); d.link("RU", "constrain", "N", total=True)
+    d.link("L", "list", "1", via=[(880, 118), (1990, 118)]); d.link("AU", "list", "N", total=True)
+    d.link("AU", "gen", "1"); d.link("O", "gen", "1")
+    d.link("AU", "compete", "1"); d.link("BID", "compete", "N", total=True)
+    d.link("U", "bid", "1", via=[(560, 600), (560, 1270), (2160, 1270)]); d.link("BID", "bid", "N", total=True)
+    d.link("BID", "hold", "1"); d.link("T", "hold", "N")
     d.attr_at("fav", "收藏时间", 960, 420)
     for key, label, x, y in [("C", "分类编号", 180, 80), ("L", "商品编号", 760, 80), ("PH", "历史编号", 1320, 80),
-                             ("V", "估价编号", 180, 610), ("U", "用户编号", 640, 600), ("O", "订单编号", 1200, 600),
-                             ("R", "核实编号", 1620, 250), ("S", "评分事件编号", 1620, 850), ("A", "账户编号", 600, 900),
-                             ("B", "流水编号", 1040, 820), ("T", "转移编号", 1450, 1085), ("E", "事件类型", 1480, 1170)]:
+                             ("V", "估价编号", 180, 610), ("U", "用户编号", 640, 440), ("O", "订单编号", 1200, 600),
+                             ("R", "核实编号", 1780, 330), ("S", "评分事件编号", 1620, 850), ("A", "账户编号", 660, 820),
+                             ("B", "流水编号", 1040, 820), ("T", "转移编号", 1450, 1085), ("E", "事件类型", 1480, 1170),
+                             ("AU", "拍卖编号", 2150, 520), ("BID", "出价编号", 1990, 1010)]:
         d.attr_at(key, label, x, y, key=True)
-    d.save("er_basic", "13 个实体、18 个联系；只标出主键，完整属性见各局部 E-R 图与关系模式。粗线 = 全参与")
+    d.save("er_basic", "15 个实体、23 个联系；只标出主键，完整属性见各局部 E-R 图与关系模式。粗线 = 全参与")
 
 
 if __name__ == "__main__":
     local_user_listing()
     local_trade()
     local_points()
+    local_auction()
     basic()

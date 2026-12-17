@@ -16,7 +16,7 @@
 ## 目录
 
 ```text
-db/         数据库：01_schema … 08_views、10_live 实时通知、09_seed 演示数据、install.sql、run_tests.py、tests/
+db/         数据库：01_schema … 08_views、10_live 实时通知、11_auction 拍卖、09_seed 演示数据、install.sql、run_tests.py、tests/
 backend/    FastAPI 服务器端（app/db.py 是唯一的数据库访问层）
 frontend/   React + Vite + Tailwind 客户端
 docs/       报告、E-R 图、截图、SQL 演示
@@ -36,7 +36,7 @@ psql -U postgres -d hangxiaoyu -v ON_ERROR_STOP=1 -f db/install.sql
 psql -U postgres -d hangxiaoyu -v ON_ERROR_STOP=1 -f db/09_seed.sql
 ```
 
-使用 pgAdmin 时：在 Query Tool 中按顺序打开并执行 `db/01_schema.sql` 到 `db/08_views.sql`、`db/10_live.sql`，再执行 `db/09_seed.sql`。
+使用 pgAdmin 时：在 Query Tool 中按顺序打开并执行 `db/01_schema.sql` 到 `db/08_views.sql`、`db/10_live.sql`、`db/11_auction.sql`，再执行 `db/09_seed.sql`。
 
 **2. 后端**
 
@@ -68,7 +68,7 @@ npm run dev                 # 打开 http://localhost:5173
 python db/run_tests.py
 ```
 
-在临时目录启动一个隔离的 PostgreSQL 实例（端口 55432），安装全部脚本，运行 `db/tests/` 下的 SQL 测试（共 162 项检查）、双会话并发测试和演示数据对账，结束后自动删除，不会碰任何已有数据库。只需要 PostgreSQL 自带的命令行工具；如果自动找不到，加 `--pg-bin "C:\Program Files\PostgreSQL\18\bin"`。
+在临时目录启动一个隔离的 PostgreSQL 实例（端口 55432），安装全部脚本，运行 `db/tests/` 下的 SQL 测试（共 221 项检查）、双会话并发测试和演示数据对账，结束后自动删除，不会碰任何已有数据库。只需要 PostgreSQL 自带的命令行工具；如果自动找不到，加 `--pg-bin "C:\Program Files\PostgreSQL\18\bin"`。
 
 ```powershell
 cd backend
@@ -95,6 +95,7 @@ API 测试会新建（并覆盖）一个名为 `hxy_api_test` 的数据库。
 | 个人看板（待办、余额走势、30 天收支、交易统计） | ✓ | ✓ | ✓ |
 | 管理后台看板（每日成交、订单状态分布、分类与卖家排行、需要关注） | ✓ | ✓ | ✓ |
 | 交易系统共用底座（多类账户、数据驱动的记账规则、平台对账、订单来源） | ✓ | ✓ | — |
+| 拍卖（英式加价拍：出价冻结 / 退回、防狙击顺延、保留价、结拍生成订单） | ✓ | ✓ `/api/auctions` | ✓ 拍卖大厅、拍卖厅 |
 | 实时通知（LISTEN / NOTIFY → SSE） | ✓ | ✓ `/api/live/stream` | 待做（数据库透视大屏） |
 
 尚未实现：商品图片上传（目前填图片链接，不填则显示分类封面）、站内消息通知、物流信息、成交后售后申诉。

@@ -8,6 +8,7 @@ const TABS = [
   { key: "all", label: "全部", match: () => true },
   { key: "sale", label: "在售", match: (l: Listing) => l.status === "ON_SALE" },
   { key: "trading", label: "交易中", match: (l: Listing) => l.status === "PAYMENT_RESERVED" || l.status === "TRADING" },
+  { key: "auction", label: "拍卖中", match: (l: Listing) => l.status === "AUCTION" },
   { key: "sold", label: "已售出", match: (l: Listing) => l.status === "SOLD" },
   { key: "off", label: "下架 / 缓冲期", match: (l: Listing) => l.status === "OFF_SHELF" || l.status === "RELIST_BUFFER" },
 ];

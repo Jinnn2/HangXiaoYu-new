@@ -138,8 +138,10 @@ BEGIN
     IF NOT FOUND THEN
         RETURN NEW;  -- 未知事件类型交给外键约束报错
     END IF;
-    IF (v_kind = 'NONE' AND num_nonnulls(NEW.order_id) <> 0)
-       OR (v_kind = 'ORDER' AND NEW.order_id IS NULL) THEN
+    -- 至多一个引用非空由 CHECK point_transfer_one_ref 保证，这里只需检查"该有的那一个"在不在
+    IF (v_kind = 'NONE' AND num_nonnulls(NEW.order_id, NEW.bid_id) <> 0)
+       OR (v_kind = 'ORDER' AND NEW.order_id IS NULL)
+       OR (v_kind = 'BID' AND NEW.bid_id IS NULL) THEN
         RAISE EXCEPTION '% 类转移的业务引用不正确（应引用：%）', NEW.event_type, v_kind
             USING ERRCODE = '23514';
     END IF;
@@ -160,25 +162,34 @@ DECLARE
     v_bad_shape  INTEGER;
     v_bad_amount INTEGER;
 BEGIN
-    SELECT t.event_type, e.min_legs, e.max_legs, e.amount_rule,
-           o.price_snapshot_points AS price, o.buyer_id, l.seller_id
+    SELECT t.event_type, e.min_legs, e.max_legs, e.amount_rule, e.order_origin,
+           o.origin, o.price_snapshot_points AS price, o.buyer_id, l.seller_id,
+           bid.bidder_id, bid.amount_points AS bid_amount
       INTO v_t
       FROM hxy.point_transfer t
       JOIN hxy.transfer_event_type e ON e.event_type = t.event_type
       LEFT JOIN hxy.trade_order o ON o.order_id = t.order_id
       LEFT JOIN hxy.listing l ON l.listing_id = o.listing_id
+      LEFT JOIN hxy.auction_bid bid ON bid.bid_id = t.bid_id
      WHERE t.transfer_id = v_id;
     IF NOT FOUND THEN
         RAISE EXCEPTION '流水引用的转移 % 不存在', v_id USING ERRCODE = '23514';
+    END IF;
+    IF v_t.order_origin IS NOT NULL AND v_t.origin IS DISTINCT FROM v_t.order_origin THEN
+        RAISE EXCEPTION '转移 %（%）只能用于来源为 % 的订单', v_id, v_t.event_type, v_t.order_origin
+            USING ERRCODE = '23514';
     END IF;
 
     SELECT COUNT(*),
            COALESCE(SUM(b.delta_points), 0),
            COUNT(*) FILTER (WHERE r.event_type IS NULL
                                OR (r.party = 'BUYER'  AND a.user_id IS DISTINCT FROM v_t.buyer_id)
-                               OR (r.party = 'SELLER' AND a.user_id IS DISTINCT FROM v_t.seller_id)),
-           COUNT(*) FILTER (WHERE v_t.amount_rule = 'ORDER_PRICE'
-                              AND abs(b.delta_points) IS DISTINCT FROM v_t.price)
+                               OR (r.party = 'SELLER' AND a.user_id IS DISTINCT FROM v_t.seller_id)
+                               OR (r.party = 'BIDDER' AND a.user_id IS DISTINCT FROM v_t.bidder_id)),
+           COUNT(*) FILTER (WHERE (v_t.amount_rule = 'ORDER_PRICE'
+                                   AND abs(b.delta_points) IS DISTINCT FROM v_t.price)
+                               OR (v_t.amount_rule = 'BID_AMOUNT'
+                                   AND abs(b.delta_points) IS DISTINCT FROM v_t.bid_amount))
       INTO v_rows, v_sum, v_bad_shape, v_bad_amount
       FROM hxy.balance_ledger b
       JOIN hxy.point_account a ON a.account_id = b.account_id
@@ -201,7 +212,8 @@ BEGIN
             USING ERRCODE = '23514';
     END IF;
     IF v_bad_amount > 0 THEN
-        RAISE EXCEPTION '转移 %（%）的金额与订单价格快照不一致', v_id, v_t.event_type
+        RAISE EXCEPTION '转移 %（%）的金额与%不一致', v_id, v_t.event_type,
+            CASE v_t.amount_rule WHEN 'BID_AMOUNT' THEN '出价金额' ELSE '订单价格快照' END
             USING ERRCODE = '23514';
     END IF;
     RETURN NULL;
@@ -235,5 +247,92 @@ FOR EACH ROW EXECUTE FUNCTION hxy.trg_reject_accounting_rewrite();
 CREATE TRIGGER score_event_append_only
 BEFORE UPDATE OR DELETE ON hxy.score_event
 FOR EACH ROW EXECUTE FUNCTION hxy.trg_reject_accounting_rewrite();
+
+-- =====================================================================
+-- T7 拍卖：规则字段不可改，结束时间只能推迟，状态只能 OPEN → SOLD / UNSOLD / CANCELED
+-- =====================================================================
+CREATE FUNCTION hxy.trg_auction_state_machine() RETURNS TRIGGER
+LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.listing_id <> OLD.listing_id
+       OR NEW.start_price_points <> OLD.start_price_points
+       OR NEW.min_increment_points <> OLD.min_increment_points
+       OR NEW.reserve_price_points IS DISTINCT FROM OLD.reserve_price_points
+       OR NEW.starts_at <> OLD.starts_at
+       OR NEW.original_ends_at <> OLD.original_ends_at
+       OR NEW.created_at <> OLD.created_at THEN
+        RAISE EXCEPTION '拍卖 % 的商品、价格规则和起止时间不可修改', OLD.auction_id USING ERRCODE = '23514';
+    END IF;
+    IF OLD.status <> 'OPEN' THEN
+        RAISE EXCEPTION '拍卖 % 已结束（%），不可再修改', OLD.auction_id, OLD.status USING ERRCODE = '23514';
+    END IF;
+    IF NEW.ends_at < OLD.ends_at THEN
+        RAISE EXCEPTION '拍卖 % 的结束时间只能推迟', OLD.auction_id USING ERRCODE = '23514';
+    END IF;
+    IF NEW.status NOT IN ('OPEN', 'SOLD', 'UNSOLD', 'CANCELED') THEN
+        RAISE EXCEPTION '拍卖 % 不允许变为 %', OLD.auction_id, NEW.status USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE TRIGGER auction_state_machine
+BEFORE UPDATE ON hxy.auction
+FOR EACH ROW EXECUTE FUNCTION hxy.trg_auction_state_machine();
+
+CREATE TRIGGER auction_no_delete
+BEFORE DELETE ON hxy.auction
+FOR EACH ROW EXECUTE FUNCTION hxy.trg_reject_delete();
+
+-- 出价写入时的不变量（与 place_bid 中的检查重复，作为"无论谁写入都成立"的兜底）：
+-- 拍卖开放且在出价时段内；金额不低于起拍价，且比此前最高出价至少高一个加价幅度。
+CREATE FUNCTION hxy.trg_auction_bid_insert() RETURNS TRIGGER
+LANGUAGE plpgsql AS $$
+DECLARE
+    v_auction hxy.auction%ROWTYPE;
+    v_max     BIGINT;
+BEGIN
+    SELECT * INTO v_auction FROM hxy.auction WHERE auction_id = NEW.auction_id;
+    IF NOT FOUND THEN
+        RETURN NEW;  -- 交给外键报错
+    END IF;
+    IF v_auction.status <> 'OPEN' OR NEW.placed_at < v_auction.starts_at OR NEW.placed_at >= v_auction.ends_at THEN
+        RAISE EXCEPTION '拍卖 % 不在出价时段内', NEW.auction_id USING ERRCODE = '23514';
+    END IF;
+    IF NEW.status <> 'LEADING' THEN
+        RAISE EXCEPTION '新出价必须是领先出价' USING ERRCODE = '23514';
+    END IF;
+    SELECT max(amount_points) INTO v_max FROM hxy.auction_bid WHERE auction_id = NEW.auction_id;
+    IF NEW.amount_points < COALESCE(v_max + v_auction.min_increment_points, v_auction.start_price_points) THEN
+        RAISE EXCEPTION '出价 % 低于最低可出价 %', NEW.amount_points,
+            COALESCE(v_max + v_auction.min_increment_points, v_auction.start_price_points) USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE TRIGGER auction_bid_insert
+BEFORE INSERT ON hxy.auction_bid
+FOR EACH ROW EXECUTE FUNCTION hxy.trg_auction_bid_insert();
+
+-- 出价只追加：金额、出价人、时间不可改；状态只能 LEADING → OUTBID / WON / RELEASED。
+CREATE FUNCTION hxy.trg_auction_bid_state_machine() RETURNS TRIGGER
+LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.auction_id <> OLD.auction_id OR NEW.bidder_id <> OLD.bidder_id
+       OR NEW.amount_points <> OLD.amount_points OR NEW.placed_at <> OLD.placed_at THEN
+        RAISE EXCEPTION '出价 % 的拍卖、出价人、金额和时间不可修改', OLD.bid_id USING ERRCODE = '23514';
+    END IF;
+    IF NEW.status <> OLD.status AND NOT (OLD.status = 'LEADING' AND NEW.status IN ('OUTBID', 'WON', 'RELEASED')) THEN
+        RAISE EXCEPTION '出价 % 不允许从 % 变为 %', OLD.bid_id, OLD.status, NEW.status USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE TRIGGER auction_bid_state_machine
+BEFORE UPDATE ON hxy.auction_bid
+FOR EACH ROW EXECUTE FUNCTION hxy.trg_auction_bid_state_machine();
+
+CREATE TRIGGER auction_bid_no_delete
+BEFORE DELETE ON hxy.auction_bid
+FOR EACH ROW EXECUTE FUNCTION hxy.trg_reject_delete();
 
 COMMIT;

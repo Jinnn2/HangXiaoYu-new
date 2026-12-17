@@ -101,6 +101,10 @@ BEGIN
     IF p_status = 'BANNED' THEN
         UPDATE hxy.listing SET status = 'OFF_SHELF'
          WHERE seller_id = p_user_id AND status IN ('ON_SALE', 'RELIST_BUFFER');
+        -- 其开放中的拍卖一并撤销，领先出价原额退回
+        PERFORM hxy.abort_auction(a.auction_id)
+           FROM hxy.auction a JOIN hxy.listing l ON l.listing_id = a.listing_id
+          WHERE l.seller_id = p_user_id AND a.status = 'OPEN';
     END IF;
 END $$;
 

@@ -132,6 +132,9 @@ BEGIN
     IF EXISTS (SELECT 1 FROM hxy.trade_order WHERE listing_id = p_listing_id) THEN
         RAISE EXCEPTION '商品 % 已有订单记录，只能下架不能删除', p_listing_id;
     END IF;
+    IF EXISTS (SELECT 1 FROM hxy.auction WHERE listing_id = p_listing_id) THEN
+        RAISE EXCEPTION '商品 % 已发起过拍卖，只能下架不能删除', p_listing_id;
+    END IF;
     DELETE FROM hxy.listing WHERE listing_id = p_listing_id;
 END $$;
 

@@ -15,7 +15,7 @@ TEST_DB = "hxy_api_test"
 DB_DIR = Path(__file__).resolve().parents[2] / "db"
 FILES = ["01_schema.sql", "02_indexes.sql", "03_triggers.sql", "04_functions_user.sql",
          "05_functions_listing.sql", "06_functions_valuation.sql", "07_functions_trade.sql",
-         "08_views.sql", "10_live.sql", "09_seed.sql"]
+         "08_views.sql", "10_live.sql", "11_auction.sql", "09_seed.sql"]
 
 with psycopg.connect(ADMIN_URL, autocommit=True) as conn:
     conn.execute(f"DROP DATABASE IF EXISTS {TEST_DB} WITH (FORCE)")
@@ -28,6 +28,7 @@ with psycopg.connect(TEST_URL, autocommit=True) as conn:
 
 os.environ["HXY_DATABASE_URL"] = TEST_URL
 os.environ["HXY_TASK_INTERVAL_SECONDS"] = "0"
+os.environ["HXY_AUCTION_CLOSE_INTERVAL_SECONDS"] = "0"
 
 from fastapi.testclient import TestClient  # noqa: E402
 

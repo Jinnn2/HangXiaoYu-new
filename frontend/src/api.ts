@@ -25,7 +25,7 @@ export const post = <T,>(path: string, body: unknown = {}) => api<T>(path, { met
 export const put = <T,>(path: string, body: unknown = {}) => api<T>(path, { method: "PUT", body });
 export const del = <T,>(path: string) => api<T>(path, { method: "DELETE" });
 
-export type ListingStatus = "ON_SALE" | "PAYMENT_RESERVED" | "TRADING" | "RELIST_BUFFER" | "OFF_SHELF" | "SOLD";
+export type ListingStatus = "ON_SALE" | "PAYMENT_RESERVED" | "TRADING" | "RELIST_BUFFER" | "OFF_SHELF" | "SOLD" | "AUCTION";
 export type OrderStatus =
   | "PENDING_PAYMENT" | "PENDING_DELIVERY" | "PENDING_RECEIPT" | "UNDER_REVIEW"
   | "COMPLETED" | "CANCELED" | "PAYMENT_EXPIRED";
@@ -41,6 +41,7 @@ export interface Me {
   pending_reward_points: number;
   seller_reputation: number;
   completed_sales: number;
+  frozen_points: number;
   created_at: string;
 }
 
@@ -71,6 +72,7 @@ export interface ListingDetail extends Listing {
   price_history: { history_id: number; price_points: number; change_type: "INITIAL" | "REPRICE"; changed_at: string }[];
   is_favorite: boolean;
   my_active_order_id: number | null;
+  active_auction_id: number | null;
 }
 
 export interface Order {
@@ -96,6 +98,7 @@ export interface Order {
   cancel_reason: string | null;
   open_review_id: number | null;
   open_review_reason: string | null;
+  origin: "MARKET" | "AUCTION" | "SPOT" | "FUTURES";
   server_time: string;
 }
 
@@ -109,7 +112,8 @@ export interface LedgerRow {
   ledger_id: number;
   transfer_id: number;
   order_id: number | null;
-  event_type: "GRANT" | "PAYMENT" | "SETTLEMENT" | "REFUND";
+  event_type: "GRANT" | "PAYMENT" | "SETTLEMENT" | "REFUND" | "BID_HOLD" | "BID_RELEASE" | "AUCTION_PAYMENT";
+  auction_id: number | null;
   occurred_at: string;
   delta_points: number;
   listing_title: string | null;
@@ -168,4 +172,72 @@ export interface Valuation extends Estimate {
   condition_level: number;
   original_price_points: number;
   created_at: string;
+}
+
+// ------------------------------------------------------------------ 拍卖
+export type AuctionPhase = "UPCOMING" | "LIVE" | "CLOSING" | "SOLD" | "UNSOLD" | "CANCELED";
+
+export interface Auction {
+  auction_id: number;
+  listing_id: number;
+  title: string;
+  description: string;
+  condition_level: number;
+  original_price_points: number | null;
+  image_url: string | null;
+  category_id: number;
+  category_name: string;
+  seller_id: number;
+  seller_name: string;
+  seller_reputation: number;
+  start_price_points: number;
+  min_increment_points: number;
+  has_reserve: boolean;
+  reserve_met: boolean;
+  starts_at: string;
+  original_ends_at: string;
+  ends_at: string;
+  extension_count: number;
+  status: "OPEN" | "SOLD" | "UNSOLD" | "CANCELED";
+  order_id: number | null;
+  created_at: string;
+  closed_at: string | null;
+  phase: AuctionPhase;
+  leading_bid_id: number | null;
+  current_price_points: number | null;
+  leading_bidder_id: number | null;
+  leading_bidder_name: string | null;
+  next_min_bid_points: number;
+  bid_count: number;
+  bidder_count: number;
+  my_max_bid_points?: number;
+  my_bid_count?: number;
+}
+
+export interface AuctionBid {
+  bid_id: number;
+  auction_id: number;
+  bidder_id: number;
+  bidder_name: string;
+  amount_points: number;
+  placed_at: string;
+  status: "LEADING" | "OUTBID" | "WON" | "RELEASED";
+}
+
+export interface AuctionDetail extends Auction {
+  bids: AuctionBid[];
+  server_time: string;
+  is_seller: boolean;
+  my_leading: boolean;
+  my_spendable_points: number | null;
+  reserve_price_points?: number | null;
+  new_bid_id?: number;
+}
+
+export interface AuctionStats {
+  live_count: number;
+  upcoming_count: number;
+  sold_count: number;
+  live_value_points: number;
+  bids_24h: number;
 }

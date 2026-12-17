@@ -95,6 +95,8 @@ def listing_detail(listing_id: int, user=Depends(optional_user)):
     )
     item["is_favorite"] = False
     item["my_active_order_id"] = None
+    item["active_auction_id"] = fetch_value(
+        "SELECT auction_id FROM hxy.auction WHERE listing_id = %s AND status = 'OPEN'", (listing_id,))
     if user:
         item["is_favorite"] = fetch_value(
             "SELECT EXISTS (SELECT 1 FROM hxy.favorite WHERE user_id = %s AND listing_id = %s)",

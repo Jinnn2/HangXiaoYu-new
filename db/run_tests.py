@@ -1,7 +1,7 @@
 """航小鱼数据库自测运行器（Windows / macOS / Linux 通用）。
 
 在系统临时目录新建一个隔离的 PostgreSQL 实例（端口 55432、仅本机、无密码），
-安装 db/01~08 与 10，然后每个测试文件在一份全新的数据库副本里运行，最后做并发测试和演示数据检查。
+安装 db/01~08、10、11，然后每个测试文件在一份全新的数据库副本里运行，最后做并发测试和演示数据检查。
 结束后自动停止并删除该实例，不会连接或修改任何已有数据库。
 
 用法：
@@ -27,7 +27,7 @@ PORT = "55432"
 INSTALL_FILES = [
     "01_schema.sql", "02_indexes.sql", "03_triggers.sql", "04_functions_user.sql",
     "05_functions_listing.sql", "06_functions_valuation.sql", "07_functions_trade.sql",
-    "08_views.sql", "10_live.sql",
+    "08_views.sql", "10_live.sql", "11_auction.sql",
 ]
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
@@ -129,6 +129,8 @@ def concurrency_tests(c: Cluster) -> None:
                         hxy.create_listing(u.s, 1, '结算商品', '', 4::SMALLINT, 100, 60) l2) l,
         LATERAL (SELECT hxy.place_order(l.l2, u.b1) o) o;""")
     s, b1, b2, l1, l2, o = ids.split(",")
+    l3 = c.sql(db, f"SELECT hxy.create_listing({s}, 1, '拍卖争抢', '', 4::SMALLINT, 100, 50)")
+    a = c.sql(db, f"SELECT hxy.create_auction({l3}, {s}, 100, 10, NULL, interval '1 hour')")
     c.sql(db, f"SELECT hxy.pay_order({o}, {b1}); SELECT hxy.mark_order_delivered({o}, {s});")
 
     def race(name: str, first: str, second: str, check: str) -> None:
@@ -161,6 +163,10 @@ def concurrency_tests(c: Cluster) -> None:
          f"SELECT hxy.open_order_review({o}, 'NOT_RECEIVED', {b1})",
          f"SELECT count(*) = 1 AND hxy_test.books_balanced() FROM hxy.point_transfer "
          f"WHERE order_id = {o} AND event_type = 'SETTLEMENT'")
+    # 两人同时按起拍价出价：第二人等待拍卖行锁，拿到锁后看到新的领先价，按最小加价被拒绝
+    race("两名用户同时对同一拍卖出起拍价",
+         f"SELECT hxy.place_bid({a}, {b1}, 100)", f"SELECT hxy.place_bid({a}, {b2}, 100)",
+         f"SELECT count(*) = 1 AND hxy_test.books_balanced() FROM hxy.auction_bid WHERE auction_id = {a}")
 
 
 def main() -> None:
@@ -178,7 +184,7 @@ def main() -> None:
         c.sql("postgres", "CREATE DATABASE hxy_template")
         for f in INSTALL_FILES:
             c.run_file("hxy_template", DB_DIR / f)
-        print("安装 01~08、10 完成")
+        print("安装 01~08、10、11 完成")
         c.run_file("hxy_template", DB_DIR / "tests" / "00_helpers.sql")
 
         for test in sorted((DB_DIR / "tests").glob("t*.sql")):
@@ -189,7 +195,7 @@ def main() -> None:
 
         print("RUN 并发测试")
         concurrency_tests(c)
-        total += 2
+        total += 3
 
         print("RUN 09_seed.sql 演示数据")
         c.sql("postgres", "CREATE DATABASE t_seed")

@@ -37,10 +37,15 @@ def load_order(order_id: int, user: dict) -> dict:
         "SELECT review_id, reason, previous_status, opened_at, decision, resolved_at "
         "FROM hxy.order_review WHERE order_id = %s ORDER BY review_id", (order_id,))
     order["transfers"] = fetch_all(
+        # 拍卖订单再带上中标出价的冻结转移，资金流向从"买家 → 拍卖冻结 → 平台托管"完整展示
         "SELECT t.event_type, t.occurred_at, b.delta_points, a.owner_type, a.user_id "
         "FROM hxy.point_transfer t JOIN hxy.balance_ledger b USING (transfer_id) "
-        "JOIN hxy.point_account a USING (account_id) WHERE t.order_id = %s "
-        "ORDER BY t.transfer_id, b.ledger_id", (order_id,))
+        "JOIN hxy.point_account a USING (account_id) "
+        "WHERE t.order_id = %s "
+        "   OR t.bid_id = (SELECT bid.bid_id FROM hxy.auction au "
+        "                  JOIN hxy.auction_bid bid ON bid.auction_id = au.auction_id AND bid.status = 'WON' "
+        "                  WHERE au.order_id = %s) "
+        "ORDER BY t.transfer_id, b.ledger_id", (order_id, order_id))
     return order
 
 

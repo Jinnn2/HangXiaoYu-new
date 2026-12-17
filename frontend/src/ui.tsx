@@ -14,6 +14,7 @@ export const LISTING_STATUS: Record<ListingStatus, { label: string; cls: string 
   RELIST_BUFFER: { label: "重新上架缓冲", cls: "bg-violet-50 text-violet-700 ring-violet-600/15" },
   OFF_SHELF: { label: "已下架", cls: "bg-slate-100 text-slate-600 ring-slate-500/15" },
   SOLD: { label: "已售出", cls: "bg-slate-800 text-white ring-slate-800" },
+  AUCTION: { label: "拍卖中", cls: "bg-orange-50 text-orange-700 ring-orange-600/20" },
 };
 
 export const ORDER_STATUS: Record<OrderStatus, { label: string; cls: string }> = {
@@ -35,6 +36,7 @@ export const REVIEW_REASON: Record<string, string> = {
 
 export const LEDGER_EVENT: Record<string, string> = {
   GRANT: "注册赠送", PAYMENT: "付款托管", SETTLEMENT: "成交入账", REFUND: "退款",
+  BID_HOLD: "出价冻结", BID_RELEASE: "出价退回", AUCTION_PAYMENT: "拍卖成交托管",
 };
 
 // ------------------------------------------------------------------ 格式化

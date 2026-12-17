@@ -2,13 +2,14 @@
 -- 适用：PostgreSQL 16 及以上（开发环境 18）。在一个新建的专用数据库中首次执行。
 -- 全部表放在 hxy schema 中；不包含 DROP，不会覆盖已有对象。
 --
--- 共 14 张表：11 个实体 + 1 张多对多联系表（收藏）+ 2 张记账规则表
+-- 共 16 张表：13 个实体 + 1 张多对多联系表（收藏）+ 2 张记账规则表
 --   app_user 用户          category 商品分类       listing 商品
 --   valuation 估价记录     trade_order 订单        point_account 积分账户
 --   point_transfer 积分转移 balance_ledger 积分流水明细
 --   price_history 价格历史  order_review 异常核实   score_event 评分事件
 --   favorite 收藏（用户与商品的多对多联系）
 --   transfer_event_type 转移事件类型  transfer_rule 记账规则（数据驱动的复式记账约束）
+--   auction 拍卖          auction_bid 拍卖出价
 
 BEGIN;
 
@@ -62,7 +63,7 @@ CREATE TABLE hxy.listing (
     CONSTRAINT listing_original_price_check CHECK (original_price_points IS NULL OR original_price_points > 0),
     CONSTRAINT listing_price_check CHECK (current_price_points > 0),
     CONSTRAINT listing_status_check CHECK (status IN
-        ('ON_SALE', 'PAYMENT_RESERVED', 'TRADING', 'RELIST_BUFFER', 'OFF_SHELF', 'SOLD'))
+        ('ON_SALE', 'PAYMENT_RESERVED', 'TRADING', 'RELIST_BUFFER', 'OFF_SHELF', 'SOLD', 'AUCTION'))
 );
 
 -- ---------------------------------------------------------------- 收藏（多对多联系）
@@ -173,25 +174,75 @@ CREATE UNIQUE INDEX trade_order_one_active_per_listing
     ON hxy.trade_order (listing_id)
     WHERE status IN ('PENDING_PAYMENT', 'PENDING_DELIVERY', 'PENDING_RECEIPT', 'UNDER_REVIEW');
 
+-- ---------------------------------------------------------------- 拍卖（英式加价拍：价高者得）
+-- 状态只有"开放 / 成交 / 流拍 / 撤销"四种；"未开始 / 进行中 / 待结拍"由时间推出（视图 v_auction_card），
+-- 不重复存储。当前价不存储：由唯一一条领先出价得到。
+CREATE TABLE hxy.auction (
+    auction_id           BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    listing_id           BIGINT      NOT NULL REFERENCES hxy.listing (listing_id),
+    start_price_points   BIGINT      NOT NULL,
+    min_increment_points BIGINT      NOT NULL,
+    reserve_price_points BIGINT,
+    starts_at            TIMESTAMPTZ NOT NULL,
+    original_ends_at     TIMESTAMPTZ NOT NULL,
+    ends_at              TIMESTAMPTZ NOT NULL,
+    extension_count      INTEGER     NOT NULL DEFAULT 0,
+    status               VARCHAR(10) NOT NULL DEFAULT 'OPEN',
+    order_id             BIGINT REFERENCES hxy.trade_order (order_id),
+    created_at           TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    closed_at            TIMESTAMPTZ,
+    CONSTRAINT auction_price_check CHECK (start_price_points > 0 AND min_increment_points > 0),
+    CONSTRAINT auction_reserve_check CHECK (
+        reserve_price_points IS NULL OR reserve_price_points >= start_price_points),
+    -- 防狙击顺延只会推迟结束时间
+    CONSTRAINT auction_time_check CHECK (original_ends_at > starts_at AND ends_at >= original_ends_at),
+    CONSTRAINT auction_extension_check CHECK (extension_count >= 0),
+    CONSTRAINT auction_status_check CHECK (status IN ('OPEN', 'SOLD', 'UNSOLD', 'CANCELED')),
+    CONSTRAINT auction_order_shape CHECK ((status = 'SOLD') = (order_id IS NOT NULL)),
+    CONSTRAINT auction_closed_shape CHECK ((status = 'OPEN') = (closed_at IS NULL)),
+    CONSTRAINT auction_order_key UNIQUE (order_id)
+);
+
+-- 一件商品同时最多一场开放的拍卖。
+CREATE UNIQUE INDEX auction_one_open_per_listing ON hxy.auction (listing_id) WHERE status = 'OPEN';
+
+CREATE TABLE hxy.auction_bid (
+    bid_id        BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    auction_id    BIGINT      NOT NULL REFERENCES hxy.auction (auction_id),
+    bidder_id     BIGINT      NOT NULL REFERENCES hxy.app_user (user_id),
+    amount_points BIGINT      NOT NULL,
+    placed_at     TIMESTAMPTZ NOT NULL,
+    -- LEADING 领先（积分冻结中）/ OUTBID 被超越（已退回）/ WON 中标 / RELEASED 流拍或撤销后退回
+    status        VARCHAR(10) NOT NULL DEFAULT 'LEADING',
+    CONSTRAINT auction_bid_amount_check CHECK (amount_points > 0),
+    CONSTRAINT auction_bid_status_check CHECK (status IN ('LEADING', 'OUTBID', 'WON', 'RELEASED'))
+);
+
+-- 同一场拍卖至多一条领先或中标出价：并发出价的最终防线。
+CREATE UNIQUE INDEX auction_bid_one_leader ON hxy.auction_bid (auction_id) WHERE status IN ('LEADING', 'WON');
+
 -- ---------------------------------------------------------------- 转移事件类型与记账规则
 -- 复式记账的"形状"由数据描述，而不是写死在触发器里：新增一种积分转移只需插入几行规则。
---   ref_kind     该类转移引用哪一种业务对象：NONE 不引用 / ORDER 订单（后续阶段增加出价、挂单、结算）
---   amount_rule  每条流水金额的要求：ANY 不限 / ORDER_PRICE 等于订单价格快照
+--   ref_kind     该类转移引用哪一种业务对象：NONE 不引用 / ORDER 订单 / BID 拍卖出价（后续阶段增加挂单、结算）
+--   amount_rule  每条流水金额的要求：ANY 不限 / ORDER_PRICE 等于订单价格快照 / BID_AMOUNT 等于出价金额
+--   order_origin 引用订单时，订单必须是哪种来源（为空则不限）：一口价订单只能 PAYMENT，拍卖订单只能 AUCTION_PAYMENT
 --   min_legs、max_legs  一次转移的流水条数范围（普通转账恰好 2 条；期货盯市结算可为多条）
 CREATE TABLE hxy.transfer_event_type (
-    event_type  VARCHAR(24) PRIMARY KEY,
-    ref_kind    VARCHAR(10) NOT NULL,
-    amount_rule VARCHAR(12) NOT NULL DEFAULT 'ANY',
-    min_legs    SMALLINT    NOT NULL DEFAULT 2,
-    max_legs    SMALLINT    NOT NULL DEFAULT 2,
-    description VARCHAR(60) NOT NULL,
-    CONSTRAINT transfer_event_ref_kind_check CHECK (ref_kind IN ('NONE', 'ORDER')),
-    CONSTRAINT transfer_event_amount_rule_check CHECK (amount_rule IN ('ANY', 'ORDER_PRICE')),
+    event_type   VARCHAR(24) PRIMARY KEY,
+    ref_kind     VARCHAR(10) NOT NULL,
+    amount_rule  VARCHAR(12) NOT NULL DEFAULT 'ANY',
+    order_origin VARCHAR(20),
+    min_legs     SMALLINT    NOT NULL DEFAULT 2,
+    max_legs     SMALLINT    NOT NULL DEFAULT 2,
+    description  VARCHAR(60) NOT NULL,
+    CONSTRAINT transfer_event_ref_kind_check CHECK (ref_kind IN ('NONE', 'ORDER', 'BID')),
+    CONSTRAINT transfer_event_amount_rule_check CHECK (amount_rule IN ('ANY', 'ORDER_PRICE', 'BID_AMOUNT')),
+    CONSTRAINT transfer_event_origin_shape CHECK (order_origin IS NULL OR ref_kind = 'ORDER'),
     CONSTRAINT transfer_event_legs_check CHECK (2 <= min_legs AND min_legs <= max_legs)
 );
 
 -- 每条规则：某类事件中，某类账户允许出现在哪个方向（-1 转出，+1 转入）；
--- party 进一步要求用户账户必须属于订单的买家或卖家。
+-- party 进一步要求用户账户必须属于订单的买家、卖家，或出价的出价人。
 CREATE TABLE hxy.transfer_rule (
     event_type VARCHAR(24) NOT NULL REFERENCES hxy.transfer_event_type (event_type),
     owner_type VARCHAR(30) NOT NULL,
@@ -199,36 +250,48 @@ CREATE TABLE hxy.transfer_rule (
     party      VARCHAR(10) NOT NULL DEFAULT 'ANY',
     PRIMARY KEY (event_type, owner_type, direction),
     CONSTRAINT transfer_rule_direction_check CHECK (direction IN (-1, 1)),
-    CONSTRAINT transfer_rule_party_check CHECK (party IN ('ANY', 'BUYER', 'SELLER')),
+    CONSTRAINT transfer_rule_party_check CHECK (party IN ('ANY', 'BUYER', 'SELLER', 'BIDDER')),
     CONSTRAINT transfer_rule_party_shape CHECK (party = 'ANY' OR owner_type IN ('USER', 'USER_MARGIN'))
 );
 
-INSERT INTO hxy.transfer_event_type (event_type, ref_kind, amount_rule, description) VALUES
-    ('GRANT',      'NONE',  'ANY',         '注册发放演示积分'),
-    ('PAYMENT',    'ORDER', 'ORDER_PRICE', '买家付款进入平台托管'),
-    ('SETTLEMENT', 'ORDER', 'ORDER_PRICE', '交易完成，托管转给卖家'),
-    ('REFUND',     'ORDER', 'ORDER_PRICE', '订单取消，托管原额退回买家');
+INSERT INTO hxy.transfer_event_type (event_type, ref_kind, amount_rule, order_origin, description) VALUES
+    ('GRANT',           'NONE',  'ANY',         NULL,      '注册发放演示积分'),
+    ('PAYMENT',         'ORDER', 'ORDER_PRICE', 'MARKET',  '买家付款进入平台托管'),
+    ('SETTLEMENT',      'ORDER', 'ORDER_PRICE', NULL,      '交易完成，托管转给卖家'),
+    ('REFUND',          'ORDER', 'ORDER_PRICE', NULL,      '订单取消，托管原额退回买家'),
+    ('BID_HOLD',        'BID',   'BID_AMOUNT',  NULL,      '拍卖出价，积分冻结'),
+    ('BID_RELEASE',     'BID',   'BID_AMOUNT',  NULL,      '出价被超越、流拍或撤销，冻结退回'),
+    ('AUCTION_PAYMENT', 'ORDER', 'ORDER_PRICE', 'AUCTION', '拍卖成交，冻结的出价转入订单托管');
 
 INSERT INTO hxy.transfer_rule (event_type, owner_type, direction, party) VALUES
-    ('GRANT',      'PLATFORM_ISSUER', -1, 'ANY'),
-    ('GRANT',      'USER',             1, 'ANY'),
-    ('PAYMENT',    'USER',            -1, 'BUYER'),
-    ('PAYMENT',    'PLATFORM_ESCROW',  1, 'ANY'),
-    ('SETTLEMENT', 'PLATFORM_ESCROW', -1, 'ANY'),
-    ('SETTLEMENT', 'USER',             1, 'SELLER'),
-    ('REFUND',     'PLATFORM_ESCROW', -1, 'ANY'),
-    ('REFUND',     'USER',             1, 'BUYER');
+    ('GRANT',           'PLATFORM_ISSUER',       -1, 'ANY'),
+    ('GRANT',           'USER',                   1, 'ANY'),
+    ('PAYMENT',         'USER',                  -1, 'BUYER'),
+    ('PAYMENT',         'PLATFORM_ESCROW',        1, 'ANY'),
+    ('SETTLEMENT',      'PLATFORM_ESCROW',       -1, 'ANY'),
+    ('SETTLEMENT',      'USER',                   1, 'SELLER'),
+    ('REFUND',          'PLATFORM_ESCROW',       -1, 'ANY'),
+    ('REFUND',          'USER',                   1, 'BUYER'),
+    ('BID_HOLD',        'USER',                  -1, 'BIDDER'),
+    ('BID_HOLD',        'PLATFORM_AUCTION_HOLD',  1, 'ANY'),
+    ('BID_RELEASE',     'PLATFORM_AUCTION_HOLD', -1, 'ANY'),
+    ('BID_RELEASE',     'USER',                   1, 'BIDDER'),
+    ('AUCTION_PAYMENT', 'PLATFORM_AUCTION_HOLD', -1, 'ANY'),
+    ('AUCTION_PAYMENT', 'PLATFORM_ESCROW',        1, 'ANY');
 
 -- ---------------------------------------------------------------- 积分转移（一次转账事件）
--- 业务引用采用"排他弧"：每个转移至多引用一个业务对象（后续阶段增加出价、挂单、成交、结算列），
+-- 业务引用采用"排他弧"：每个转移至多引用一个业务对象（订单或拍卖出价；后续阶段增加挂单、成交、结算列），
 -- 应引用哪一种由事件类型的 ref_kind 决定，由触发器 transfer_ref_shape 校验。
 CREATE TABLE hxy.point_transfer (
     transfer_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     event_type  VARCHAR(24) NOT NULL REFERENCES hxy.transfer_event_type (event_type),
     occurred_at TIMESTAMPTZ NOT NULL,
     order_id    BIGINT REFERENCES hxy.trade_order (order_id),
-    CONSTRAINT point_transfer_one_ref CHECK (num_nonnulls(order_id) <= 1),
-    CONSTRAINT point_transfer_order_event_key UNIQUE (order_id, event_type)
+    bid_id      BIGINT REFERENCES hxy.auction_bid (bid_id),
+    CONSTRAINT point_transfer_one_ref CHECK (num_nonnulls(order_id, bid_id) <= 1),
+    CONSTRAINT point_transfer_order_event_key UNIQUE (order_id, event_type),
+    -- 同一出价至多冻结一次、退回一次
+    CONSTRAINT point_transfer_bid_event_key UNIQUE (bid_id, event_type)
 );
 
 -- 一个订单的结算与退款只能二选一。

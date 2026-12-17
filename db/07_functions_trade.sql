@@ -398,7 +398,7 @@ BEGIN
     END IF;
     IF NOT EXISTS (
         SELECT 1 FROM hxy.point_transfer
-         WHERE order_id = p_order_id AND event_type = 'PAYMENT'
+         WHERE order_id = p_order_id AND event_type IN ('PAYMENT', 'AUCTION_PAYMENT')  -- 一口价付款或拍卖成交转入
     ) OR EXISTS (
         SELECT 1 FROM hxy.point_transfer
          WHERE order_id = p_order_id AND event_type IN ('SETTLEMENT', 'REFUND')
@@ -593,7 +593,7 @@ BEGIN
     IF p_decision = 'CANCEL' THEN
         IF NOT EXISTS (
             SELECT 1 FROM hxy.point_transfer
-             WHERE order_id = v_order_id AND event_type = 'PAYMENT'
+             WHERE order_id = v_order_id AND event_type IN ('PAYMENT', 'AUCTION_PAYMENT')
         ) OR EXISTS (
             SELECT 1 FROM hxy.point_transfer
              WHERE order_id = v_order_id AND event_type IN ('SETTLEMENT', 'REFUND')
@@ -677,10 +677,12 @@ CREATE OR REPLACE FUNCTION hxy.run_scheduled_tasks(
     OUT expired_orders INTEGER,
     OUT auto_completed INTEGER,
     OUT late_reviews INTEGER,
-    OUT relisted INTEGER
+    OUT relisted INTEGER,
+    OUT closed_auctions INTEGER
 )
 LANGUAGE plpgsql AS $$
 BEGIN
+    closed_auctions := hxy.close_due_auctions();
     expired_orders := hxy.expire_unpaid_orders();
     auto_completed := hxy.complete_due_orders();
     late_reviews   := hxy.open_late_delivery_reviews();

@@ -44,13 +44,18 @@ SELECT o.order_id, o.listing_id, l.title AS listing_title, l.image_url, c.name A
 
 -- 用户积分流水。
 CREATE OR REPLACE VIEW hxy.v_account_statement AS
+-- 拍卖冻结 / 退回经 出价 → 拍卖 → 商品 取得标题。
 SELECT a.user_id, b.ledger_id, t.transfer_id, t.order_id, t.event_type,
-       t.occurred_at, b.delta_points, l.title AS listing_title
+       t.occurred_at, b.delta_points, COALESCE(l.title, al.title) AS listing_title,
+       bid.auction_id
   FROM hxy.point_account a
   JOIN hxy.balance_ledger b ON b.account_id = a.account_id
   JOIN hxy.point_transfer t ON t.transfer_id = b.transfer_id
   LEFT JOIN hxy.trade_order o ON o.order_id = t.order_id
   LEFT JOIN hxy.listing l ON l.listing_id = o.listing_id
+  LEFT JOIN hxy.auction_bid bid ON bid.bid_id = t.bid_id
+  LEFT JOIN hxy.auction au ON au.auction_id = bid.auction_id
+  LEFT JOIN hxy.listing al ON al.listing_id = au.listing_id
  WHERE a.owner_type = 'USER';
 
 -- 账户汇总：可用积分、托管中、买家奖励（已生效 / 待生效）、卖家信誉。
@@ -69,7 +74,11 @@ SELECT u.user_id, u.student_no, u.display_name, u.role, u.status, u.created_at,
            AND o.status IN ('PENDING_DELIVERY', 'PENDING_RECEIPT', 'UNDER_REVIEW'))
            AS pending_reward_points,
        r.reputation AS seller_reputation,
-       r.completed_sales
+       r.completed_sales,
+       -- 作为领先出价冻结在拍卖中的积分
+       COALESCE((SELECT SUM(b.amount_points) FROM hxy.auction_bid b
+                  WHERE b.bidder_id = u.user_id AND b.status = 'LEADING'), 0)
+           AS frozen_points
   FROM hxy.app_user u
   JOIN hxy.point_account a ON a.owner_type = 'USER' AND a.user_id = u.user_id
   JOIN hxy.v_seller_reputation r ON r.user_id = u.user_id;
@@ -126,7 +135,9 @@ WITH obligation (owner_type, obligation_points, rule) AS (
              WHERE status IN ('PENDING_DELIVERY', 'PENDING_RECEIPT', 'UNDER_REVIEW')),
            '已付款、尚未结算或退款的订单价格快照之和'
     UNION ALL
-    SELECT 'PLATFORM_AUCTION_HOLD', 0::BIGINT, '进行中拍卖的领先出价之和（拍卖模块接入）'
+    SELECT 'PLATFORM_AUCTION_HOLD',
+           (SELECT COALESCE(SUM(amount_points), 0) FROM hxy.auction_bid WHERE status = 'LEADING'),
+           '所有拍卖中领先出价的金额之和'
     UNION ALL
     SELECT 'PLATFORM_EXCHANGE_HOLD', 0::BIGINT, '未成交现货买单的冻结金额之和（交易所模块接入）'
     UNION ALL

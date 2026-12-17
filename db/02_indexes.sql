@@ -45,4 +45,13 @@ CREATE INDEX favorite_listing_idx ON hxy.favorite (listing_id);
 -- 估价历史。
 CREATE INDEX valuation_requester_idx ON hxy.valuation (requester_id, created_at DESC);
 
+-- 拍卖：结拍任务与拍卖大厅只扫描开放中的拍卖，按结束时间排序（部分索引）。
+CREATE INDEX auction_open_ends_idx ON hxy.auction (ends_at) WHERE status = 'OPEN';
+-- 商品详情查询该商品的拍卖记录、删除商品前检查。
+CREATE INDEX auction_listing_idx ON hxy.auction (listing_id);
+-- 拍卖详情的出价记录（按出价先后倒序）。
+CREATE INDEX auction_bid_auction_idx ON hxy.auction_bid (auction_id, bid_id DESC);
+-- "我参与的拍卖"。
+CREATE INDEX auction_bid_bidder_idx ON hxy.auction_bid (bidder_id, placed_at DESC);
+
 COMMIT;

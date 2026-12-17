@@ -61,5 +61,45 @@ LANGUAGE sql AS $$
     SELECT hxy.register_user(p_no, '测试' || p_no, 'secret123', p_points);
 $$;
 
+-- 构造一次转移并立即触发提交时检查（SET CONSTRAINTS ALL IMMEDIATE），供 hxy_test.fails 使用。
+-- p_legs 为 {{account_id, delta}, ...}；先写流水再立即检查，因此报出的是记账规则错误而不是余额约束错误。
+CREATE FUNCTION hxy_test.try_transfer(p_event TEXT, p_order BIGINT, p_legs BIGINT[]) RETURNS VOID
+LANGUAGE plpgsql AS $$
+DECLARE
+    v_id BIGINT;
+    i    INTEGER;
+BEGIN
+    INSERT INTO hxy.point_transfer (event_type, occurred_at, order_id)
+    VALUES (p_event, clock_timestamp(), p_order) RETURNING transfer_id INTO v_id;
+    FOR i IN 1 .. array_length(p_legs, 1) LOOP
+        INSERT INTO hxy.balance_ledger (transfer_id, account_id, delta_points)
+        VALUES (v_id, p_legs[i][1], p_legs[i][2]);
+    END LOOP;
+    SET CONSTRAINTS ALL IMMEDIATE;
+    SET CONSTRAINTS ALL DEFERRED;
+    FOR i IN 1 .. array_length(p_legs, 1) LOOP
+        UPDATE hxy.point_account SET balance_points = balance_points + p_legs[i][2]
+         WHERE account_id = p_legs[i][1];
+    END LOOP;
+END $$;
+
+CREATE FUNCTION hxy_test.acct(p_owner TEXT, p_user BIGINT DEFAULT NULL) RETURNS BIGINT
+LANGUAGE sql AS $$
+    SELECT account_id FROM hxy.point_account
+     WHERE owner_type = p_owner AND user_id IS NOT DISTINCT FROM p_user;
+$$;
+
+-- 测试中模拟"拍卖时间已过去"：临时关闭拍卖状态机，把开始、原定结束、当前结束时间整体提前。
+CREATE FUNCTION hxy_test.shift_auction_times(p_auction BIGINT, p_by INTERVAL) RETURNS VOID
+LANGUAGE plpgsql AS $$
+BEGIN
+    ALTER TABLE hxy.auction DISABLE TRIGGER auction_state_machine;
+    UPDATE hxy.auction
+       SET starts_at = starts_at - p_by, original_ends_at = original_ends_at - p_by,
+           ends_at = ends_at - p_by, created_at = created_at - p_by
+     WHERE auction_id = p_auction;
+    ALTER TABLE hxy.auction ENABLE TRIGGER auction_state_machine;
+END $$;
+
 INSERT INTO hxy.category (name) VALUES ('测试分类A'), ('测试分类B');
 SELECT hxy.register_user('admin', '管理员', 'secret123', 0, 'ADMIN');

@@ -20,7 +20,7 @@ interface DashboardData {
   recent: LedgerRow[];
 }
 
-const LISTING_ORDER: ListingStatus[] = ["ON_SALE", "PAYMENT_RESERVED", "TRADING", "RELIST_BUFFER", "OFF_SHELF", "SOLD"];
+const LISTING_ORDER: ListingStatus[] = ["ON_SALE", "PAYMENT_RESERVED", "TRADING", "RELIST_BUFFER", "AUCTION", "OFF_SHELF", "SOLD"];
 
 const ACTION = {
   PAY: { label: "去付款", icon: CreditCard, cls: "bg-amber-50 text-amber-700", hint: "付款剩余" },

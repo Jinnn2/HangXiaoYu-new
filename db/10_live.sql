@@ -51,4 +51,13 @@ CREATE TRIGGER balance_ledger_live
 AFTER INSERT ON hxy.balance_ledger
 FOR EACH ROW EXECUTE FUNCTION hxy.trg_live_notify();
 
+-- 拍卖：发起、顺延、结拍；出价与状态变化
+CREATE TRIGGER auction_live
+AFTER INSERT OR UPDATE ON hxy.auction
+FOR EACH ROW EXECUTE FUNCTION hxy.trg_live_notify();
+
+CREATE TRIGGER auction_bid_live
+AFTER INSERT OR UPDATE ON hxy.auction_bid
+FOR EACH ROW EXECUTE FUNCTION hxy.trg_live_notify();
+
 COMMIT;

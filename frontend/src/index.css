@@ -66,3 +66,87 @@
 .animate-fade-up {
   animation: fade-up 0.35s ease-out both;
 }
+
+/* ------------------------------------------------------------------ 拍卖 */
+@keyframes live-dot {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(244 63 94 / 0.7); }
+  70% { box-shadow: 0 0 0 7px rgb(244 63 94 / 0); }
+}
+.live-dot {
+  @apply inline-block size-2 rounded-full bg-rose-500;
+  animation: live-dot 1.6s infinite;
+}
+@keyframes price-flash {
+  0% { color: #fde047; text-shadow: 0 0 24px rgb(253 224 71 / 0.9); transform: scale(1.06); }
+  100% { text-shadow: 0 0 0 transparent; transform: none; }
+}
+.price-flash {
+  animation: price-flash 0.9s ease-out;
+}
+@keyframes slide-in {
+  from { opacity: 0; transform: translateX(-14px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+.animate-slide-in {
+  animation: slide-in 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+@keyframes urgent {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+.animate-urgent {
+  animation: urgent 0.9s ease-in-out infinite;
+}
+@keyframes hammer {
+  0% { transform: rotate(-60deg) translateY(-30px); opacity: 0; }
+  40% { transform: rotate(-60deg); opacity: 1; }
+  60% { transform: rotate(12deg); }
+  70% { transform: rotate(-4deg); }
+  100% { transform: rotate(0); opacity: 1; }
+}
+.animate-hammer {
+  transform-origin: 80% 80%;
+  animation: hammer 0.9s cubic-bezier(0.3, 0.7, 0.4, 1) both;
+}
+@keyframes stamp {
+  0% { transform: scale(2.4); opacity: 0; }
+  60% { transform: scale(0.94); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.animate-stamp {
+  animation: stamp 0.5s 0.55s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+@keyframes confetti-fall {
+  0% { transform: translate3d(0, -20vh, 0) rotate(0); opacity: 1; }
+  100% { transform: translate3d(var(--dx), 105vh, 0) rotate(var(--rot)); opacity: 0.9; }
+}
+.confetti {
+  position: absolute;
+  top: 0;
+  width: 8px;
+  height: 14px;
+  border-radius: 2px;
+  animation: confetti-fall var(--dur) var(--delay) cubic-bezier(0.25, 0.4, 0.5, 1) both;
+}
+@keyframes extend-pop {
+  0% { transform: translateY(8px) scale(0.8); opacity: 0; }
+  20% { transform: none; opacity: 1; }
+  80% { opacity: 1; }
+  100% { transform: translateY(-10px); opacity: 0; }
+}
+.animate-extend-pop {
+  animation: extend-pop 2.6s ease-out both;
+}
+@keyframes step-glow {
+  0% { background-color: rgb(250 204 21 / 0.28); }
+  100% { background-color: transparent; }
+}
+.animate-step-glow {
+  animation: step-glow 1.4s ease-out both;
+}
+.stage-bg {
+  background:
+    radial-gradient(900px 380px at 15% -10%, rgb(249 115 22 / 0.28), transparent 60%),
+    radial-gradient(700px 360px at 95% 0%, rgb(99 102 241 / 0.30), transparent 60%),
+    linear-gradient(180deg, #0b1020 0%, #111827 100%);
+}

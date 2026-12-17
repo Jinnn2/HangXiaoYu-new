@@ -25,6 +25,8 @@ SECRET_KEY = os.environ.get("HXY_SECRET_KEY", "dev-only-change-me")
 AUTO_COMPLETE_SECONDS = int(os.environ.get("HXY_AUTO_COMPLETE_SECONDS", str(24 * 3600)))
 # 后台定时任务间隔（秒）；设为 0 关闭
 TASK_INTERVAL_SECONDS = int(os.environ.get("HXY_TASK_INTERVAL_SECONDS", "30"))
+# 拍卖结拍检查间隔（秒），到点后最多延迟这么久落槌；设为 0 关闭
+AUCTION_CLOSE_INTERVAL_SECONDS = float(os.environ.get("HXY_AUCTION_CLOSE_INTERVAL_SECONDS", "2"))
 # 是否监听数据库实时通知（LISTEN hxy_live）并通过 /api/live/stream 推送；设为 0 关闭
 LIVE_ENABLED = os.environ.get("HXY_LIVE_ENABLED", "1") != "0"
 # 前端构建产物目录（存在时由后端一并提供）

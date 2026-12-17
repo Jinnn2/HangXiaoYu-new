@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from "react-router";
 import {
-  Heart, LayoutDashboard, LogOut, Package, Plus, Receipt, Search, ShieldCheck, Sparkles, Store, User, Wallet,
+  Gavel, Heart, LayoutDashboard, LogOut, Package, Plus, Receipt, Search, ShieldCheck, Sparkles, Store, User, Wallet,
 } from "lucide-react";
 import { RequireAuth, useAuth } from "./auth";
 import Home from "./pages/Home";
@@ -17,6 +17,8 @@ import LoginPage from "./pages/Login";
 import AdminPage from "./pages/Admin";
 import DashboardPage from "./pages/Dashboard";
 import SellerPage from "./pages/Seller";
+import AuctionHall from "./pages/AuctionHall";
+import AuctionRoom from "./pages/AuctionRoom";
 
 function Logo() {
   return (
@@ -32,6 +34,7 @@ function Logo() {
 
 const NAV = [
   { to: "/", label: "市场", icon: Store, end: true },
+  { to: "/auctions", label: "拍卖", icon: Gavel },
   { to: "/valuation", label: "智能估价", icon: Sparkles },
   { to: "/orders", label: "订单", icon: Receipt },
   { to: "/my/listings", label: "我的商品", icon: Package },
@@ -130,7 +133,7 @@ function Layout() {
 
       {/* 手机端底部导航 */}
       <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-slate-200 bg-white/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden">
-        {[NAV[0], NAV[1], { to: "/sell", label: "发布", icon: Plus }, NAV[2], { to: me?.role === "ADMIN" ? "/admin" : "/dashboard", label: me?.role === "ADMIN" ? "后台" : "我的", icon: me?.role === "ADMIN" ? LayoutDashboard : User }].map((n) => (
+        {[NAV[0], NAV[1], { to: "/sell", label: "发布", icon: Plus }, NAV[3], { to: me?.role === "ADMIN" ? "/admin" : "/dashboard", label: me?.role === "ADMIN" ? "后台" : "我的", icon: me?.role === "ADMIN" ? LayoutDashboard : User }].map((n) => (
           <NavLink key={n.to} to={n.to} end={n.to === "/"} className={({ isActive }) => `flex flex-col items-center gap-0.5 py-2 text-[11px] ${isActive ? "text-brand-600" : "text-slate-500"}`}>
             {n.to === "/sell"
               ? <span className="-mt-5 grid size-11 place-items-center rounded-2xl bg-gradient-to-br from-brand-500 to-indigo-500 text-white shadow-lg shadow-brand-500/30"><Plus className="size-5" /></span>
@@ -151,6 +154,8 @@ export default function App() {
         <Route index element={<Home />} />
         <Route path="listings/:id" element={<ListingDetailPage />} />
         <Route path="users/:id" element={<SellerPage />} />
+        <Route path="auctions" element={<AuctionHall />} />
+        <Route path="auctions/:id" element={<AuctionRoom />} />
         <Route path="valuation" element={<ValuationPage />} />
         <Route path="sell" element={<RequireAuth><SellPage /></RequireAuth>} />
         <Route path="sell/:id" element={<RequireAuth><SellPage /></RequireAuth>} />

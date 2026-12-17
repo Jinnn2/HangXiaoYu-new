@@ -12,7 +12,7 @@ DO $seed$
 DECLARE
     v_admin BIGINT; a BIGINT; b BIGINT; c BIGINT; d BIGINT; e BIGINT;
     cat_digital INT; cat_book INT; cat_life INT; cat_sport INT; cat_cloth INT; cat_fun INT;
-    l BIGINT; o BIGINT; i INT;
+    l BIGINT; o BIGINT; i INT; x BIGINT;
     r RECORD;
     history BIGINT[] := '{}';
 BEGIN
@@ -119,6 +119,24 @@ BEGIN
     PERFORM hxy.create_valuation(a, cat_digital, 'AirPods Pro 二代', 4::SMALLINT, 1899);
     PERFORM hxy.create_valuation(a, cat_book, '算法导论 第三版', 3::SMALLINT, 128);
 
+    -- ---------- 拍卖：三场进行中（有竞价）、一场即将开始。出价同样走存储过程，冻结与退回都有流水。
+    l := hxy.create_listing(b, cat_digital, 'Switch OLED 白色 双手柄', '国行，带原装底座和两副手柄，屏幕贴膜，无划痕。', 4::SMALLINT, 2599, 1200);
+    x := hxy.create_auction(l, b, 120, 10, 200, INTERVAL '2 days');
+    PERFORM hxy.place_bid(x, a, 120);
+    PERFORM hxy.place_bid(x, c, 140);
+    PERFORM hxy.place_bid(x, a, 160);
+    PERFORM hxy.place_bid(x, d, 180);
+    l := hxy.create_listing(c, cat_sport, '校运会限定纪念 T 恤 L 码', '今年校运会志愿者限定款，只洗过一次。', 5::SMALLINT, 99, 60);
+    x := hxy.create_auction(l, c, 20, 5, NULL, INTERVAL '30 hours');
+    PERFORM hxy.place_bid(x, e, 20);
+    PERFORM hxy.place_bid(x, a, 25);
+    PERFORM hxy.place_bid(x, e, 35);
+    l := hxy.create_listing(d, cat_fun, 'BOSS DS-1 失真效果器', '经典橙色单块，接口无氧化，附原盒。', 4::SMALLINT, 520, 260);
+    x := hxy.create_auction(l, d, 80, 10, 120, INTERVAL '3 days');
+    PERFORM hxy.place_bid(x, b, 80);
+    l := hxy.create_listing(a, cat_cloth, '学位服 硕士 可外借拍照', '毕业季拍照用过一次，含帽子和垂布。', 5::SMALLINT, 300, 100);
+    PERFORM hxy.create_auction(l, a, 30, 5, NULL, INTERVAL '1 day', clock_timestamp() + INTERVAL '2 hours');
+
     -- ---------- 把历史数据分散到过去 20 天，让看板有真实的时间分布。
     -- 只用于演示数据：先让延迟约束立即检查，再临时关闭用户触发器，平移各时间字段后恢复。
     SET CONSTRAINTS ALL IMMEDIATE;
@@ -158,6 +176,23 @@ BEGIN
      WHERE l2.status = 'ON_SALE';
     UPDATE hxy.price_history h SET changed_at = l2.created_at
       FROM hxy.listing l2 WHERE l2.listing_id = h.listing_id AND l2.status = 'ON_SALE';
+    -- 进行中的拍卖改为一天前开拍，出价按先后分散到过去几个小时
+    ALTER TABLE hxy.auction DISABLE TRIGGER USER;
+    ALTER TABLE hxy.auction_bid DISABLE TRIGGER USER;
+    UPDATE hxy.auction SET starts_at = starts_at - INTERVAL '1 day', created_at = created_at - INTERVAL '1 day'
+     WHERE starts_at <= clock_timestamp();
+    UPDATE hxy.auction_bid b SET placed_at = b.placed_at - make_interval(mins => (seq.k * 97 + 11)::INT)
+      FROM (SELECT bid_id, row_number() OVER (PARTITION BY auction_id ORDER BY bid_id DESC) AS k
+              FROM hxy.auction_bid) seq
+     WHERE seq.bid_id = b.bid_id;
+    UPDATE hxy.point_transfer t SET occurred_at = b.placed_at
+      FROM hxy.auction_bid b WHERE t.bid_id = b.bid_id AND t.event_type = 'BID_HOLD';
+    UPDATE hxy.point_transfer t
+       SET occurred_at = (SELECT min(n.placed_at) FROM hxy.auction_bid n
+                           WHERE n.auction_id = b.auction_id AND n.bid_id > b.bid_id)
+      FROM hxy.auction_bid b WHERE t.bid_id = b.bid_id AND t.event_type = 'BID_RELEASE';
+    ALTER TABLE hxy.auction ENABLE TRIGGER USER;
+    ALTER TABLE hxy.auction_bid ENABLE TRIGGER USER;
     UPDATE hxy.app_user SET created_at = created_at - INTERVAL '30 days';
     UPDATE hxy.point_transfer SET occurred_at = occurred_at - INTERVAL '30 days' WHERE event_type = 'GRANT';
     ALTER TABLE hxy.trade_order ENABLE TRIGGER USER;

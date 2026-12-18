@@ -139,7 +139,11 @@ WITH obligation (owner_type, obligation_points, rule) AS (
            (SELECT COALESCE(SUM(amount_points), 0) FROM hxy.auction_bid WHERE status = 'LEADING'),
            '所有拍卖中领先出价的金额之和'
     UNION ALL
-    SELECT 'PLATFORM_EXCHANGE_HOLD', 0::BIGINT, '未成交现货买单的冻结金额之和（交易所模块接入）'
+    SELECT 'PLATFORM_EXCHANGE_HOLD',
+           (SELECT COALESCE(SUM((o.qty - o.filled_qty)::BIGINT * o.price), 0) FROM hxy.ex_order o
+             JOIN hxy.ex_contract c ON c.contract_id = o.contract_id
+             WHERE c.kind = 'SPOT' AND o.side = 'BUY' AND o.status IN ('NEW', 'PARTIAL')),
+           '未成交现货买单的 剩余数量 × 限价 之和'
     UNION ALL
     SELECT 'PLATFORM_INSURANCE', 0::BIGINT, '风险准备金注资减去穿仓补偿（期货模块接入）'
     UNION ALL

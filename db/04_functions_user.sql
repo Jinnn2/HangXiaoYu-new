@@ -105,6 +105,8 @@ BEGIN
         PERFORM hxy.abort_auction(a.auction_id)
            FROM hxy.auction a JOIN hxy.listing l ON l.listing_id = a.listing_id
           WHERE l.seller_id = p_user_id AND a.status = 'OPEN';
+        -- 交易所有效挂单全部撤销，买单冻结退回
+        PERFORM hxy.ex_cancel_user_orders(p_user_id);
     END IF;
 END $$;
 

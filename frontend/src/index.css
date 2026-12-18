@@ -150,3 +150,11 @@
     radial-gradient(700px 360px at 95% 0%, rgb(99 102 241 / 0.30), transparent 60%),
     linear-gradient(180deg, #0b1020 0%, #111827 100%);
 }
+
+/* ------------------------------------------------------------------ 交易所 */
+@keyframes hxy-marquee {
+  to { transform: translateX(-50%); }
+}
+.animate-marquee {
+  animation: hxy-marquee 40s linear infinite;
+}

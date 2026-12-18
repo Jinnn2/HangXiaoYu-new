@@ -139,9 +139,10 @@ BEGIN
         RETURN NEW;  -- 未知事件类型交给外键约束报错
     END IF;
     -- 至多一个引用非空由 CHECK point_transfer_one_ref 保证，这里只需检查"该有的那一个"在不在
-    IF (v_kind = 'NONE' AND num_nonnulls(NEW.order_id, NEW.bid_id) <> 0)
+    IF (v_kind = 'NONE' AND num_nonnulls(NEW.order_id, NEW.bid_id, NEW.ex_order_id) <> 0)
        OR (v_kind = 'ORDER' AND NEW.order_id IS NULL)
-       OR (v_kind = 'BID' AND NEW.bid_id IS NULL) THEN
+       OR (v_kind = 'BID' AND NEW.bid_id IS NULL)
+       OR (v_kind = 'EX_ORDER' AND NEW.ex_order_id IS NULL) THEN
         RAISE EXCEPTION '% 类转移的业务引用不正确（应引用：%）', NEW.event_type, v_kind
             USING ERRCODE = '23514';
     END IF;
@@ -164,13 +165,15 @@ DECLARE
 BEGIN
     SELECT t.event_type, e.min_legs, e.max_legs, e.amount_rule, e.order_origin,
            o.origin, o.price_snapshot_points AS price, o.buyer_id, l.seller_id,
-           bid.bidder_id, bid.amount_points AS bid_amount
+           bid.bidder_id, bid.amount_points AS bid_amount,
+           xo.user_id AS trader_id, xo.qty::BIGINT * xo.price AS hold_amount
       INTO v_t
       FROM hxy.point_transfer t
       JOIN hxy.transfer_event_type e ON e.event_type = t.event_type
       LEFT JOIN hxy.trade_order o ON o.order_id = t.order_id
       LEFT JOIN hxy.listing l ON l.listing_id = o.listing_id
       LEFT JOIN hxy.auction_bid bid ON bid.bid_id = t.bid_id
+      LEFT JOIN hxy.ex_order xo ON xo.ex_order_id = t.ex_order_id
      WHERE t.transfer_id = v_id;
     IF NOT FOUND THEN
         RAISE EXCEPTION '流水引用的转移 % 不存在', v_id USING ERRCODE = '23514';
@@ -185,11 +188,14 @@ BEGIN
            COUNT(*) FILTER (WHERE r.event_type IS NULL
                                OR (r.party = 'BUYER'  AND a.user_id IS DISTINCT FROM v_t.buyer_id)
                                OR (r.party = 'SELLER' AND a.user_id IS DISTINCT FROM v_t.seller_id)
-                               OR (r.party = 'BIDDER' AND a.user_id IS DISTINCT FROM v_t.bidder_id)),
+                               OR (r.party = 'BIDDER' AND a.user_id IS DISTINCT FROM v_t.bidder_id)
+                               OR (r.party = 'TRADER' AND a.user_id IS DISTINCT FROM v_t.trader_id)),
            COUNT(*) FILTER (WHERE (v_t.amount_rule = 'ORDER_PRICE'
                                    AND abs(b.delta_points) IS DISTINCT FROM v_t.price)
                                OR (v_t.amount_rule = 'BID_AMOUNT'
-                                   AND abs(b.delta_points) IS DISTINCT FROM v_t.bid_amount))
+                                   AND abs(b.delta_points) IS DISTINCT FROM v_t.bid_amount)
+                               OR (v_t.amount_rule = 'EX_ORDER_HOLD'
+                                   AND abs(b.delta_points) IS DISTINCT FROM v_t.hold_amount))
       INTO v_rows, v_sum, v_bad_shape, v_bad_amount
       FROM hxy.balance_ledger b
       JOIN hxy.point_account a ON a.account_id = b.account_id
@@ -213,7 +219,7 @@ BEGIN
     END IF;
     IF v_bad_amount > 0 THEN
         RAISE EXCEPTION '转移 %（%）的金额与%不一致', v_id, v_t.event_type,
-            CASE v_t.amount_rule WHEN 'BID_AMOUNT' THEN '出价金额' ELSE '订单价格快照' END
+            CASE v_t.amount_rule WHEN 'BID_AMOUNT' THEN '出价金额' WHEN 'EX_ORDER_HOLD' THEN '挂单数量 × 限价' ELSE '订单价格快照' END
             USING ERRCODE = '23514';
     END IF;
     RETURN NULL;
@@ -334,5 +340,91 @@ FOR EACH ROW EXECUTE FUNCTION hxy.trg_auction_bid_state_machine();
 CREATE TRIGGER auction_bid_no_delete
 BEFORE DELETE ON hxy.auction_bid
 FOR EACH ROW EXECUTE FUNCTION hxy.trg_reject_delete();
+
+-- =====================================================================
+-- T8 交易所：合约标识不可改；挂单只允许成交量增加和状态前进；成交只追加且价格、方向必须匹配
+-- =====================================================================
+CREATE FUNCTION hxy.trg_ex_contract_guard() RETURNS TRIGGER
+LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.product_id <> OLD.product_id OR NEW.kind <> OLD.kind OR NEW.symbol <> OLD.symbol
+       OR NEW.delivery_at IS DISTINCT FROM OLD.delivery_at OR NEW.created_at <> OLD.created_at THEN
+        RAISE EXCEPTION '合约 % 的品种、类型、代码和交割日不可修改', OLD.symbol USING ERRCODE = '23514';
+    END IF;
+    IF OLD.status = 'DELIVERED' THEN
+        RAISE EXCEPTION '合约 % 已交割完毕，不可修改', OLD.symbol USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE TRIGGER ex_contract_guard
+BEFORE UPDATE ON hxy.ex_contract
+FOR EACH ROW EXECUTE FUNCTION hxy.trg_ex_contract_guard();
+
+CREATE TRIGGER ex_contract_no_delete
+BEFORE DELETE ON hxy.ex_contract
+FOR EACH ROW EXECUTE FUNCTION hxy.trg_reject_delete();
+
+CREATE FUNCTION hxy.trg_ex_order_state_machine() RETURNS TRIGGER
+LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.contract_id <> OLD.contract_id OR NEW.user_id <> OLD.user_id OR NEW.side <> OLD.side
+       OR NEW.order_type <> OLD.order_type OR NEW.price <> OLD.price OR NEW.qty <> OLD.qty
+       OR NEW.source <> OLD.source OR NEW.created_at <> OLD.created_at THEN
+        RAISE EXCEPTION '挂单 % 的合约、用户、方向、价格和数量不可修改', OLD.ex_order_id USING ERRCODE = '23514';
+    END IF;
+    IF OLD.status IN ('FILLED', 'CANCELED') THEN
+        RAISE EXCEPTION '挂单 % 已结束（%），不可再修改', OLD.ex_order_id, OLD.status USING ERRCODE = '23514';
+    END IF;
+    IF NEW.filled_qty < OLD.filled_qty THEN
+        RAISE EXCEPTION '挂单 % 的成交量只能增加', OLD.ex_order_id USING ERRCODE = '23514';
+    END IF;
+    NEW.updated_at := clock_timestamp();
+    RETURN NEW;
+END $$;
+
+CREATE TRIGGER ex_order_state_machine
+BEFORE UPDATE ON hxy.ex_order
+FOR EACH ROW EXECUTE FUNCTION hxy.trg_ex_order_state_machine();
+
+CREATE TRIGGER ex_order_no_delete
+BEFORE DELETE ON hxy.ex_order
+FOR EACH ROW EXECUTE FUNCTION hxy.trg_reject_delete();
+
+-- 成交写入时的不变量：同一合约的一买一卖；不同用户（防自成交）；卖价 ≤ 成交价 ≤ 买价。
+CREATE FUNCTION hxy.trg_ex_trade_insert() RETURNS TRIGGER
+LANGUAGE plpgsql AS $$
+DECLARE
+    b hxy.ex_order%ROWTYPE;
+    s hxy.ex_order%ROWTYPE;
+BEGIN
+    SELECT * INTO b FROM hxy.ex_order WHERE ex_order_id = NEW.buy_order_id;
+    SELECT * INTO s FROM hxy.ex_order WHERE ex_order_id = NEW.sell_order_id;
+    IF b.side IS DISTINCT FROM 'BUY' OR s.side IS DISTINCT FROM 'SELL' THEN
+        RAISE EXCEPTION '成交必须由一张买单和一张卖单组成' USING ERRCODE = '23514';
+    END IF;
+    IF b.contract_id <> NEW.contract_id OR s.contract_id <> NEW.contract_id THEN
+        RAISE EXCEPTION '成交双方的挂单必须属于同一合约' USING ERRCODE = '23514';
+    END IF;
+    IF b.user_id = s.user_id THEN
+        RAISE EXCEPTION '同一用户的买单和卖单不能成交（防自成交）' USING ERRCODE = '23514';
+    END IF;
+    IF NEW.price > b.price OR NEW.price < s.price THEN
+        RAISE EXCEPTION '成交价 % 不在 [卖价 %, 买价 %] 之间', NEW.price, s.price, b.price USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE TRIGGER ex_trade_insert
+BEFORE INSERT ON hxy.ex_trade
+FOR EACH ROW EXECUTE FUNCTION hxy.trg_ex_trade_insert();
+
+CREATE TRIGGER ex_trade_append_only
+BEFORE UPDATE OR DELETE ON hxy.ex_trade
+FOR EACH ROW EXECUTE FUNCTION hxy.trg_reject_accounting_rewrite();
+
+CREATE TRIGGER ex_settlement_append_only
+BEFORE UPDATE OR DELETE ON hxy.ex_settlement
+FOR EACH ROW EXECUTE FUNCTION hxy.trg_reject_accounting_rewrite();
 
 COMMIT;

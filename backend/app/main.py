@@ -20,7 +20,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from . import config
 from .db import BusinessError, fetch_one, fetch_value, pool, to_business_error
 from .live import hub
-from .routers import admin, auctions, auth, dashboard, listings, live, orders, valuations
+from .routers import admin, auctions, auth, dashboard, exchange, listings, live, orders, valuations
 
 log = logging.getLogger("hangxiaoyu")
 
@@ -92,7 +92,7 @@ async def validation_error_handler(_: Request, exc: RequestValidationError):
     return JSONResponse({"detail": f"参数 {field} 不正确：{first.get('msg', '')}"}, status_code=422)
 
 
-for r in (auth.router, listings.router, auctions.router, orders.router, valuations.router, admin.router, dashboard.router,
+for r in (auth.router, listings.router, auctions.router, exchange.router, orders.router, valuations.router, admin.router, dashboard.router,
           live.router):
     app.include_router(r)
 

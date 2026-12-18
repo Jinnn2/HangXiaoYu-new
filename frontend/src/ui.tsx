@@ -37,6 +37,7 @@ export const REVIEW_REASON: Record<string, string> = {
 export const LEDGER_EVENT: Record<string, string> = {
   GRANT: "注册赠送", PAYMENT: "付款托管", SETTLEMENT: "成交入账", REFUND: "退款",
   BID_HOLD: "出价冻结", BID_RELEASE: "出价退回", AUCTION_PAYMENT: "拍卖成交托管",
+  SPOT_HOLD: "挂单冻结", SPOT_RELEASE: "挂单退回", SPOT_PAYMENT: "现货成交托管",
 };
 
 // ------------------------------------------------------------------ 格式化

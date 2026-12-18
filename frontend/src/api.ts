@@ -112,7 +112,7 @@ export interface LedgerRow {
   ledger_id: number;
   transfer_id: number;
   order_id: number | null;
-  event_type: "GRANT" | "PAYMENT" | "SETTLEMENT" | "REFUND" | "BID_HOLD" | "BID_RELEASE" | "AUCTION_PAYMENT";
+  event_type: "GRANT" | "PAYMENT" | "SETTLEMENT" | "REFUND" | "BID_HOLD" | "BID_RELEASE" | "AUCTION_PAYMENT" | "SPOT_HOLD" | "SPOT_RELEASE" | "SPOT_PAYMENT";
   auction_id: number | null;
   occurred_at: string;
   delta_points: number;
@@ -241,3 +241,67 @@ export interface AuctionStats {
   live_value_points: number;
   bids_24h: number;
 }
+
+// ------------------------------------------------------------------ 交易所
+export interface ExContract {
+  contract_id: number;
+  symbol: string;
+  kind: "SPOT" | "FUTURES";
+  status: "TRADING" | "HALTED" | "EXPIRED" | "DELIVERED";
+  prev_settle_price: number;
+  next_settle_at: string;
+  product_code: string;
+  product_name: string;
+  unit_desc: string;
+  tick_size: number;
+  limit_pct: number;
+  category_name: string;
+  description: string;
+  limit_down: number;
+  limit_up: number;
+  last_price: number;
+  last_trade_time: string | null;
+  change_points: number;
+  change_pct: string;
+  high_24h: number | null;
+  low_24h: number | null;
+  volume_24h: number;
+  turnover_24h: number;
+  trades_24h: number;
+  best_bid: number | null;
+  best_ask: number | null;
+  spark: number[];
+}
+
+export interface BookLevel { price: number; qty: number; orders: number }
+
+export interface ExOrder {
+  ex_order_id: number;
+  contract_id: number;
+  symbol: string;
+  product_name: string;
+  side: "BUY" | "SELL";
+  order_type: "LIMIT" | "MARKET";
+  price: number;
+  qty: number;
+  filled_qty: number;
+  remaining_qty: number;
+  status: "NEW" | "PARTIAL" | "FILLED" | "CANCELED";
+  created_at: string;
+  avg_fill_price: string | null;
+}
+
+export interface ExPlaced extends ExOrder {
+  fills: { ex_trade_id: number; price: number; qty: number; executed_at: string; order_id: number }[];
+}
+
+export interface ExContractDetail extends ExContract {
+  book: { bids: BookLevel[]; asks: BookLevel[] };
+  trades: { ex_trade_id: number; price: number; qty: number; taker_side: "BUY" | "SELL"; executed_at: string }[];
+  settlements: { price: number; volume: number; settled_at: string }[];
+  server_time: string;
+  my_orders: ExOrder[];
+  my_spendable_points: number | null;
+}
+
+export interface Candle { bucket: string; open: number; high: number; low: number; close: number; volume: number }

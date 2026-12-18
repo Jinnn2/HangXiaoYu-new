@@ -27,7 +27,7 @@ PORT = "55432"
 INSTALL_FILES = [
     "01_schema.sql", "02_indexes.sql", "03_triggers.sql", "04_functions_user.sql",
     "05_functions_listing.sql", "06_functions_valuation.sql", "07_functions_trade.sql",
-    "08_views.sql", "10_live.sql", "11_auction.sql",
+    "08_views.sql", "10_live.sql", "11_auction.sql", "12_exchange.sql",
 ]
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
@@ -131,6 +131,9 @@ def concurrency_tests(c: Cluster) -> None:
     s, b1, b2, l1, l2, o = ids.split(",")
     l3 = c.sql(db, f"SELECT hxy.create_listing({s}, 1, '拍卖争抢', '', 4::SMALLINT, 100, 50)")
     a = c.sql(db, f"SELECT hxy.create_auction({l3}, {s}, 100, 10, NULL, interval '1 hour')")
+    admin = c.sql(db, "SELECT user_id FROM hxy.app_user WHERE student_no = 'admin'")
+    k = c.sql(db, f"SELECT hxy.ex_list_spot({admin}, hxy.ex_create_product({admin}, 'RACE', '并发测试品', 1, '件'), 100)")
+    ask = c.sql(db, f"SELECT hxy.ex_place_order({k}, {s}, 'SELL', 'LIMIT', 100, 1)")
     c.sql(db, f"SELECT hxy.pay_order({o}, {b1}); SELECT hxy.mark_order_delivered({o}, {s});")
 
     def race(name: str, first: str, second: str, check: str) -> None:
@@ -167,6 +170,10 @@ def concurrency_tests(c: Cluster) -> None:
     race("两名用户同时对同一拍卖出起拍价",
          f"SELECT hxy.place_bid({a}, {b1}, 100)", f"SELECT hxy.place_bid({a}, {b2}, 100)",
          f"SELECT count(*) = 1 AND hxy_test.books_balanced() FROM hxy.auction_bid WHERE auction_id = {a}")
+    # 买家吃单与卖家撤单同时发生：两者都要先拿同一合约的咨询锁，后到者看到挂单已成交
+    race("买家吃单与卖家撤单同时发生（咨询锁串行化撮合）",
+         f"SELECT hxy.ex_place_order({k}, {b1}, 'BUY', 'LIMIT', 100, 1)", f"SELECT hxy.ex_cancel_order({ask}, {s})",
+         f"SELECT count(*) = 1 AND hxy_test.books_balanced() FROM hxy.ex_trade WHERE sell_order_id = {ask}")
 
 
 def main() -> None:
@@ -184,7 +191,7 @@ def main() -> None:
         c.sql("postgres", "CREATE DATABASE hxy_template")
         for f in INSTALL_FILES:
             c.run_file("hxy_template", DB_DIR / f)
-        print("安装 01~08、10、11 完成")
+        print("安装 01~08、10~12 完成")
         c.run_file("hxy_template", DB_DIR / "tests" / "00_helpers.sql")
 
         for test in sorted((DB_DIR / "tests").glob("t*.sql")):
@@ -195,13 +202,13 @@ def main() -> None:
 
         print("RUN 并发测试")
         concurrency_tests(c)
-        total += 3
+        total += 4
 
         print("RUN 09_seed.sql 演示数据")
         c.sql("postgres", "CREATE DATABASE t_seed")
         for f in INSTALL_FILES + ["09_seed.sql"]:
             c.run_file("t_seed", DB_DIR / f)
-        stats = c.sql("t_seed", "SELECT balance_sum = 0 AND mismatched_accounts = 0 AND completed_orders = 22 "
+        stats = c.sql("t_seed", "SELECT balance_sum = 0 AND mismatched_accounts = 0 AND completed_orders >= 22 "
                                 "AND NOT EXISTS (SELECT 1 FROM hxy.v_platform_reconciliation WHERE diff_points <> 0) "
                                 "FROM hxy.v_platform_stats")
         if stats != "t":

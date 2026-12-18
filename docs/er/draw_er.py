@@ -230,11 +230,62 @@ def local_auction():
            "每条出价至多冻结一次、退回一次（积分转移的业务引用为出价）")
 
 
+def local_exchange():
+    d = Diagram(2080, 1410, "局部 E-R 图（五）：交易所子系统")
+    d.entity("C", 160, 420, "分类")
+    d.entity("P", 620, 420, "品种")
+    d.entity("K", 1300, 420, "合约")
+    d.entity("ST", 1880, 420, "结算价", weak=True)
+    d.entity("U", 160, 870, "用户")
+    d.entity("EO", 1300, 870, "委托")
+    d.entity("T", 640, 1170, "积分转移")
+    d.entity("X", 1300, 1170, "成交")
+    d.entity("O", 1860, 1170, "订单")
+    d.relation("cat", 390, 420, "归入")
+    d.relation("list", 960, 420, "上市")
+    d.relation("settle", 1640, 420, "结算")
+    d.relation("rest", 1300, 650, "挂于")
+    d.relation("place", 730, 870, "下单")
+    d.relation("hold", 900, 1030, "冻结")
+    d.relation("buy", 1200, 1030, "买方")
+    d.relation("sell", 1400, 1030, "卖方")
+    d.relation("gen", 1580, 1170, "生成")
+    d.link("C", "cat", "1"); d.link("P", "cat", "N", total=True)
+    d.link("P", "list", "1"); d.link("K", "list", "N", total=True)
+    d.link("K", "settle", "1"); d.link("ST", "settle", "N", total=True)
+    d.link("K", "rest", "1"); d.link("EO", "rest", "N", total=True)
+    d.link("U", "place", "1"); d.link("EO", "place", "N", total=True)
+    d.link("EO", "hold", "1"); d.link("T", "hold", "N")
+    d.link("EO", "buy", "1"); d.link("X", "buy", "N", total=True)
+    d.link("EO", "sell", "1"); d.link("X", "sell", "N", total=True)
+    d.link("X", "gen", "1"); d.link("O", "gen", "1", total=True)
+
+    def arc(owner, labels, cx, cy, a0, a1, r_in=220, r_out=320, sy=0.95):
+        n = len(labels)
+        for i, label in enumerate(labels):
+            ang = math.pi * (a0 + (a1 - a0) * i / (n - 1))
+            r = r_in if i % 2 else r_out
+            d.attr_at(owner, label, cx + r * math.cos(ang), cy + r * math.sin(ang) * sy, key=(i == 0))
+    arc("P", ["品种编号", "代码", "名称", "计量单位", "成色", "描述", "最小变动价位", "涨跌停幅度", "状态"], 620, 420, 1.08, 1.84)
+    arc("K", ["合约编号", "类型", "合约代码", "交割时间", "最后交易时间", "结算周期", "下次结算", "参考结算价", "状态", "上市时间"], 1300, 420, 1.16, 1.92)
+    d.column("ST", ["结算时间", "结算价", "成交量"], 1880, 560, 46)
+    arc("EO", ["委托编号", "方向", "类型", "限价", "数量", "已成交数量", "状态", "来源", "下单时间"], 1300, 870, 1.62, 2.17, 250, 330, 1.0)
+    d.row("X", ["成交编号", "成交价", "数量", "主动方向", "成交时间"], 1310, 1300, 150)
+    d.attr_at("C", "分类编号", 160, 330, key=True)
+    d.attr_at("U", "用户编号", 160, 780, key=True)
+    d.attr_at("T", "转移编号", 520, 1250, key=True)
+    d.attr_at("T", "事件类型", 760, 1250)
+    d.attr_at("O", "订单编号", 1860, 1080, key=True)
+    d.attr_at("O", "来源", 1860, 1260)
+    d.save("er_local_5_exchange", "一个品种至多一个现货合约，可有多个不同交割期的期货合约；每笔成交恰好一张买方委托与一张卖方委托，"
+           "并生成一张来源为“现货”的订单（1:1）；每张买单至多冻结一次（结算价为弱实体，部分键：结算时间）")
+
+
 # =====================================================================
 # 基本 E-R 图（合并、消除冗余后的全局图，仅保留主键）
 # =====================================================================
 def basic():
-    d = Diagram(2260, 1340, "航小鱼 基本 E-R 图（全局）")
+    d = Diagram(2460, 1820, "航小鱼 基本 E-R 图（全局）")
     d.entity("C", 180, 160, "分类")
     d.entity("L", 760, 160, "商品")
     d.entity("PH", 1320, 160, "价格历史", weak=True)
@@ -296,6 +347,33 @@ def basic():
     d.link("AU", "compete", "1"); d.link("BID", "compete", "N", total=True)
     d.link("U", "bid", "1", via=[(560, 600), (560, 1270), (2160, 1270)]); d.link("BID", "bid", "N", total=True)
     d.link("BID", "hold", "1"); d.link("T", "hold", "N")
+    # 交易所：品种 → 合约 → 委托 → 成交 → 订单
+    d.entity("P", 300, 1480, "品种")
+    d.entity("K", 760, 1480, "合约")
+    d.entity("ST", 760, 1700, "结算价", weak=True)
+    d.entity("EO", 1320, 1480, "委托")
+    d.entity("X", 1990, 1480, "成交")
+    d.relation("cat", 300, 1340, "归入")
+    d.relation("lst", 530, 1480, "上市")
+    d.relation("settle", 760, 1590, "结算")
+    d.relation("rest", 1040, 1480, "挂于")
+    d.relation("place", 1040, 1360, "下单")
+    d.relation("xhold", 1320, 1180, "挂单冻结")
+    d.relation("xbuy", 1655, 1410, "买方")
+    d.relation("xsell", 1655, 1560, "卖方")
+    d.relation("xgen", 2330, 1040, "交割")
+    d.link("C", "cat", "1", via=[(20, 160), (20, 1340)]); d.link("P", "cat", "N", total=True)
+    d.link("P", "lst", "1"); d.link("K", "lst", "N", total=True)
+    d.link("K", "settle", "1"); d.link("ST", "settle", "N", total=True)
+    d.link("K", "rest", "1"); d.link("EO", "rest", "N", total=True)
+    d.link("U", "place", "1", via=[(600, 610), (600, 1360)]); d.link("EO", "place", "N", total=True)
+    d.link("EO", "xhold", "1"); d.link("T", "xhold", "N")
+    d.link("EO", "xbuy", "1"); d.link("X", "xbuy", "N", total=True)
+    d.link("EO", "xsell", "1"); d.link("X", "xsell", "N", total=True)
+    d.link("X", "xgen", "1", via=[(2330, 1480)]); d.link("O", "xgen", "1", total=True, via=[(1560, 600), (2330, 600)])
+    for key, label, x, y in [("P", "品种编号", 300, 1580), ("K", "合约编号", 610, 1580), ("ST", "结算时间", 960, 1700),
+                             ("EO", "委托编号", 1320, 1590), ("X", "成交编号", 1990, 1590)]:
+        d.attr_at(key, label, x, y, key=True)
     d.attr_at("fav", "收藏时间", 960, 420)
     for key, label, x, y in [("C", "分类编号", 180, 80), ("L", "商品编号", 760, 80), ("PH", "历史编号", 1320, 80),
                              ("V", "估价编号", 180, 610), ("U", "用户编号", 640, 440), ("O", "订单编号", 1200, 600),
@@ -303,7 +381,7 @@ def basic():
                              ("B", "流水编号", 1040, 820), ("T", "转移编号", 1450, 1085), ("E", "事件类型", 1480, 1170),
                              ("AU", "拍卖编号", 2150, 520), ("BID", "出价编号", 1990, 1010)]:
         d.attr_at(key, label, x, y, key=True)
-    d.save("er_basic", "15 个实体、23 个联系；只标出主键，完整属性见各局部 E-R 图与关系模式。粗线 = 全参与")
+    d.save("er_basic", "20 个实体、32 个联系；只标出主键，完整属性见各局部 E-R 图与关系模式。粗线 = 全参与")
 
 
 if __name__ == "__main__":
@@ -311,4 +389,5 @@ if __name__ == "__main__":
     local_trade()
     local_points()
     local_auction()
+    local_exchange()
     basic()

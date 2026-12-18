@@ -60,4 +60,17 @@ CREATE TRIGGER auction_bid_live
 AFTER INSERT OR UPDATE ON hxy.auction_bid
 FOR EACH ROW EXECUTE FUNCTION hxy.trg_live_notify();
 
+-- 交易所：挂单变化（盘口）、逐笔成交、结算价
+CREATE TRIGGER ex_order_live
+AFTER INSERT OR UPDATE ON hxy.ex_order
+FOR EACH ROW EXECUTE FUNCTION hxy.trg_live_notify();
+
+CREATE TRIGGER ex_trade_live
+AFTER INSERT ON hxy.ex_trade
+FOR EACH ROW EXECUTE FUNCTION hxy.trg_live_notify();
+
+CREATE TRIGGER ex_contract_live
+AFTER UPDATE ON hxy.ex_contract
+FOR EACH ROW EXECUTE FUNCTION hxy.trg_live_notify();
+
 COMMIT;

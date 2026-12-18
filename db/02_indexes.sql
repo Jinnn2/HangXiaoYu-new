@@ -54,4 +54,20 @@ CREATE INDEX auction_bid_auction_idx ON hxy.auction_bid (auction_id, bid_id DESC
 -- "我参与的拍卖"。
 CREATE INDEX auction_bid_bidder_idx ON hxy.auction_bid (bidder_id, placed_at DESC);
 
+-- 交易所盘口：只索引有效挂单（部分索引）。撮合时 ORDER BY price, ex_order_id LIMIT 1
+-- 直接沿索引顺序取最优对手，价格优先、时间优先由索引顺序天然保证。
+CREATE INDEX ex_book_bid ON hxy.ex_order (contract_id, price DESC, ex_order_id)
+    WHERE side = 'BUY' AND status IN ('NEW', 'PARTIAL');
+CREATE INDEX ex_book_ask ON hxy.ex_order (contract_id, price ASC, ex_order_id)
+    WHERE side = 'SELL' AND status IN ('NEW', 'PARTIAL');
+-- 我的委托。
+CREATE INDEX ex_order_user_idx ON hxy.ex_order (user_id, ex_order_id DESC);
+-- 逐笔成交、K 线、24 小时统计、最新价。
+CREATE INDEX ex_trade_contract_time_idx ON hxy.ex_trade (contract_id, executed_at DESC, ex_trade_id DESC);
+-- 成交量审计：按挂单查成交。
+CREATE INDEX ex_trade_buy_order_idx ON hxy.ex_trade (buy_order_id);
+CREATE INDEX ex_trade_sell_order_idx ON hxy.ex_trade (sell_order_id);
+-- 按挂单查积分转移（冻结、退回）。
+CREATE INDEX point_transfer_ex_order_idx ON hxy.point_transfer (ex_order_id) WHERE ex_order_id IS NOT NULL;
+
 COMMIT;

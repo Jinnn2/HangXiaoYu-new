@@ -16,7 +16,8 @@ CREATE OR REPLACE FUNCTION hxy.post_transfer(
     p_to         BIGINT,
     p_amount     BIGINT,
     p_order_id   BIGINT DEFAULT NULL,
-    p_bid_id     BIGINT DEFAULT NULL
+    p_bid_id     BIGINT DEFAULT NULL,
+    p_ex_order_id BIGINT DEFAULT NULL
 ) RETURNS BIGINT
 LANGUAGE plpgsql AS $$
 DECLARE
@@ -24,8 +25,8 @@ DECLARE
 BEGIN
     UPDATE hxy.point_account SET balance_points = balance_points - p_amount WHERE account_id = p_from;
     UPDATE hxy.point_account SET balance_points = balance_points + p_amount WHERE account_id = p_to;
-    INSERT INTO hxy.point_transfer (event_type, occurred_at, order_id, bid_id)
-    VALUES (p_event, clock_timestamp(), p_order_id, p_bid_id)
+    INSERT INTO hxy.point_transfer (event_type, occurred_at, order_id, bid_id, ex_order_id)
+    VALUES (p_event, clock_timestamp(), p_order_id, p_bid_id, p_ex_order_id)
     RETURNING transfer_id INTO v_transfer_id;
     INSERT INTO hxy.balance_ledger (transfer_id, account_id, delta_points)
     VALUES (v_transfer_id, p_from, -p_amount), (v_transfer_id, p_to, p_amount);

@@ -79,6 +79,8 @@ CONSTRAINT_MESSAGES = {
     "auction_bid_one_leader": "有人同时出价，请刷新后重试",
     "auction_price_check": "起拍价和加价幅度必须是正整数",
     "auction_reserve_check": "保留价不能低于起拍价",
+    "ex_product_code_key": "品种代码已存在",
+    "ex_contract_symbol_key": "合约代码已存在",
 }
 
 

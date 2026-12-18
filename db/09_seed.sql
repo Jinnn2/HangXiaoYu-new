@@ -13,6 +13,7 @@ DECLARE
     v_admin BIGINT; a BIGINT; b BIGINT; c BIGINT; d BIGINT; e BIGINT;
     cat_digital INT; cat_book INT; cat_life INT; cat_sport INT; cat_cloth INT; cat_fun INT;
     l BIGINT; o BIGINT; i INT; x BIGINT;
+    mm1 BIGINT; mm2 BIGINT; ctr INTEGER; px BIGINT; q INTEGER; k INTEGER; spec RECORD; band RECORD;
     r RECORD;
     history BIGINT[] := '{}';
 BEGIN
@@ -137,6 +138,41 @@ BEGIN
     l := hxy.create_listing(a, cat_cloth, '学位服 硕士 可外借拍照', '毕业季拍照用过一次，含帽子和垂布。', 5::SMALLINT, 300, 100);
     PERFORM hxy.create_auction(l, a, 30, 5, NULL, INTERVAL '1 day', clock_timestamp() + INTERVAL '2 hours');
 
+    -- ---------- 交易所现货：5 个品种；两个做市账户先成交 144 笔历史行情（完整履约），再挂出买卖盘
+    mm1 := hxy.register_user('23379001', '做市商·阿鱼', '123456', 30000);
+    mm2 := hxy.register_user('23379002', '做市商·小航', '123456', 30000);
+    PERFORM setseed(0.42);
+    FOR spec IN SELECT * FROM (VALUES
+        ('SPORT', '校运会门票（看台区）', cat_sport, '张', 5, '校运会开幕式看台区门票，实名可转让。', 48),
+        ('GALA',  '迎新晚会门票',         cat_fun,   '张', 5, '迎新晚会大礼堂门票，含荧光棒。', 35),
+        ('MATH1', '高数（上）教材·九成新', cat_book,  '本', 4, '同济第七版，九成新，少量笔记。', 22),
+        ('CET',   '四六级真题套装',       cat_book,  '套', 4, '近十年真题 + 听力音频，未做题。', 30),
+        ('MERCH', '校庆限定文创礼盒',     cat_life,  '盒', 5, '校庆限定款：徽章、明信片、帆布袋。', 68)
+    ) v(code, name, cat, unit, cond, descr, ref)
+    LOOP
+        ctr := hxy.ex_list_spot(v_admin, hxy.ex_create_product(v_admin, spec.code, spec.name, spec.cat, spec.unit,
+                                                               spec.cond::SMALLINT, spec.descr), spec.ref);
+        band := hxy.ex_price_band(ctr);
+        px := spec.ref;
+        FOR k IN 1 .. 144 LOOP
+            -- 随机游走 + 向参考价回归，价格在区间内起伏而不会长期贴在涨跌停
+            px := LEAST(band.limit_up, GREATEST(band.limit_down, px + round((random() - 0.5) * 3 + (spec.ref - px) * 0.08)::BIGINT));
+            q := 1 + floor(random() * 3)::INT;
+            IF k % 2 = 0 THEN   -- 偶数轮 mm1 挂卖、mm2 主动买入
+                PERFORM hxy.ex_place_order(ctr, mm1, 'SELL', 'LIMIT', px, q, 'BOT');
+                PERFORM hxy.ex_place_order(ctr, mm2, 'BUY', 'LIMIT', px, q, 'BOT');
+            ELSE                -- 奇数轮买卖双方互换，两个账户的积分大致守恒
+                PERFORM hxy.ex_place_order(ctr, mm1, 'BUY', 'LIMIT', px, q, 'BOT');
+                PERFORM hxy.ex_place_order(ctr, mm2, 'SELL', 'LIMIT', px, q, 'BOT');
+            END IF;
+        END LOOP;
+    END LOOP;
+    -- 历史成交的实物订单全部走完交付与确认收货
+    FOR o IN SELECT order_id FROM hxy.ex_trade ORDER BY ex_trade_id LOOP
+        PERFORM hxy.mark_order_delivered(o, (SELECT l2.seller_id FROM hxy.trade_order t2 JOIN hxy.listing l2 USING (listing_id) WHERE t2.order_id = o));
+        PERFORM hxy.complete_order(o, 'BUYER_CONFIRMED', (SELECT buyer_id FROM hxy.trade_order WHERE order_id = o));
+    END LOOP;
+
     -- ---------- 把历史数据分散到过去 20 天，让看板有真实的时间分布。
     -- 只用于演示数据：先让延迟约束立即检查，再临时关闭用户触发器，平移各时间字段后恢复。
     SET CONSTRAINTS ALL IMMEDIATE;
@@ -201,6 +237,56 @@ BEGIN
     ALTER TABLE hxy.score_event ENABLE TRIGGER USER;
     ALTER TABLE hxy.listing ENABLE TRIGGER USER;
     ALTER TABLE hxy.price_history ENABLE TRIGGER USER;
+
+    -- 交易所历史成交分散到过去 48 小时（每个合约最近一笔在 10 分钟前，往前每笔间隔 20 分钟），相关挂单、订单、转移同步平移
+    CREATE TEMP TABLE seed_ex_shift ON COMMIT DROP AS
+    SELECT t.ex_trade_id, t.buy_order_id, t.sell_order_id, t.order_id, tor.listing_id,
+           make_interval(mins => (row_number() OVER (PARTITION BY t.contract_id ORDER BY t.ex_trade_id DESC) * 20 - 10)::INT) AS d
+      FROM hxy.ex_trade t JOIN hxy.trade_order tor ON tor.order_id = t.order_id;
+    ALTER TABLE hxy.ex_trade DISABLE TRIGGER USER;
+    ALTER TABLE hxy.ex_order DISABLE TRIGGER USER;
+    ALTER TABLE hxy.trade_order DISABLE TRIGGER USER;
+    ALTER TABLE hxy.point_transfer DISABLE TRIGGER USER;
+    ALTER TABLE hxy.score_event DISABLE TRIGGER USER;
+    ALTER TABLE hxy.listing DISABLE TRIGGER USER;
+    ALTER TABLE hxy.price_history DISABLE TRIGGER USER;
+    UPDATE hxy.ex_trade t SET executed_at = t.executed_at - s.d FROM seed_ex_shift s WHERE s.ex_trade_id = t.ex_trade_id;
+    UPDATE hxy.ex_order eo SET created_at = eo.created_at - s.d, updated_at = eo.updated_at - s.d
+      FROM seed_ex_shift s WHERE eo.ex_order_id IN (s.buy_order_id, s.sell_order_id);
+    UPDATE hxy.trade_order tor
+       SET created_at = tor.created_at - s.d, paid_at = tor.paid_at - s.d, delivered_at = tor.delivered_at - s.d,
+           auto_complete_at = tor.auto_complete_at - s.d, completed_at = tor.completed_at - s.d
+      FROM seed_ex_shift s WHERE s.order_id = tor.order_id;
+    UPDATE hxy.point_transfer pt SET occurred_at = pt.occurred_at - s.d
+      FROM seed_ex_shift s WHERE pt.order_id = s.order_id OR pt.ex_order_id IN (s.buy_order_id, s.sell_order_id);
+    UPDATE hxy.score_event se SET occurred_at = se.occurred_at - s.d FROM seed_ex_shift s WHERE se.order_id = s.order_id;
+    UPDATE hxy.listing l2 SET created_at = l2.created_at - s.d, updated_at = l2.updated_at - s.d
+      FROM seed_ex_shift s WHERE l2.listing_id = s.listing_id;
+    UPDATE hxy.price_history h SET changed_at = h.changed_at - s.d FROM seed_ex_shift s WHERE h.listing_id = s.listing_id;
+    ALTER TABLE hxy.ex_trade ENABLE TRIGGER USER;
+    ALTER TABLE hxy.ex_order ENABLE TRIGGER USER;
+    ALTER TABLE hxy.trade_order ENABLE TRIGGER USER;
+    ALTER TABLE hxy.point_transfer ENABLE TRIGGER USER;
+    ALTER TABLE hxy.score_event ENABLE TRIGGER USER;
+    ALTER TABLE hxy.listing ENABLE TRIGGER USER;
+    ALTER TABLE hxy.price_history ENABLE TRIGGER USER;
+
+    -- 补出过去两天的每日结算价（收盘价成为今天的涨跌停基准），再由做市账户挂出买卖各 5 档
+    SET CONSTRAINTS ALL DEFERRED;  -- 上面为平移时间改成了立即检查；恢复为提交时检查复式记账
+    UPDATE hxy.ex_contract SET next_settle_at = next_settle_at - INTERVAL '3 days';
+    PERFORM hxy.ex_roll_settlements();
+    FOR ctr IN SELECT contract_id FROM hxy.ex_contract ORDER BY contract_id LOOP
+        band := hxy.ex_price_band(ctr);
+        px := (SELECT last_price FROM hxy.v_ex_ticker WHERE contract_id = ctr);
+        FOR k IN 1 .. 5 LOOP
+            IF px + k <= band.limit_up THEN
+                PERFORM hxy.ex_place_order(ctr, mm1, 'SELL', 'LIMIT', px + k, 1 + floor(random() * 6)::INT, 'BOT');
+            END IF;
+            IF px - k >= band.limit_down THEN
+                PERFORM hxy.ex_place_order(ctr, mm2, 'BUY', 'LIMIT', px - k, 1 + floor(random() * 6)::INT, 'BOT');
+            END IF;
+        END LOOP;
+    END LOOP;
 END
 $seed$;
 

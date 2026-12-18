@@ -1,0 +1,194 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+  --color-brand-50: #eff8ff;
+  --color-brand-100: #dbeefe;
+  --color-brand-200: #bfe2fe;
+  --color-brand-300: #93d0fd;
+  --color-brand-400: #60b4fa;
+  --color-brand-500: #3b93f6;
+  --color-brand-600: #2574eb;
+  --color-brand-700: #1d5ed8;
+  --color-brand-800: #1e4daf;
+  --color-brand-900: #1e438a;
+  /* 语义色：按"用途"分，不按"模块"分（见 docs/mockups/unified_shell.html）
+     up / down 只用于价格涨跌与买卖方向；pending / done / risk 是全站统一的状态色；
+     acc-* 是模块辅助色，只出现在小标记上；ink-* 是"进行中"区域（交易区、拍卖出价区）的深色表面。 */
+  --color-up: #f0364f;
+  --color-down: #0ea875;
+  --color-pending: #f59e0b;
+  --color-done: #10b981;
+  --color-risk: #ef4444;
+  --color-settle: #f5b942;
+  --color-acc-market: #3b93f6;
+  --color-acc-auction: #f97316;
+  --color-acc-exchange: #8b5cf6;
+  --color-ink-950: #07090d;
+  --color-ink-900: #0e1219;
+  --color-ink-850: #121823;
+  --color-ink-800: #1a2130;
+  --color-ink-line: #1c2331;
+  --color-ink-edge: #273042;
+  --color-ink-text: #d7deea;
+  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.04), 0 4px 16px -4px rgb(15 23 42 / 0.08);
+  --shadow-lift: 0 2px 4px rgb(15 23 42 / 0.04), 0 16px 32px -8px rgb(15 23 42 / 0.16);
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    @apply bg-slate-50 text-slate-800;
+  }
+  input, select, textarea {
+    @apply outline-none;
+  }
+}
+
+@utility card {
+  @apply rounded-2xl border border-slate-200/70 bg-white shadow-card;
+}
+@utility input {
+  @apply w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm transition
+    placeholder:text-slate-400 focus:border-brand-400 focus:ring-4 focus:ring-brand-100;
+}
+@utility label {
+  @apply mb-1.5 block text-sm font-medium text-slate-600;
+}
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold
+    transition active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50;
+}
+@utility btn-primary {
+  @apply btn bg-gradient-to-r from-brand-500 to-indigo-500 text-white shadow-sm shadow-brand-500/30
+    hover:from-brand-600 hover:to-indigo-600;
+}
+@utility btn-secondary {
+  @apply btn border border-slate-200 bg-white text-slate-700 hover:bg-slate-50;
+}
+@utility btn-danger {
+  @apply btn border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100;
+}
+@utility btn-ghost {
+  @apply btn text-slate-600 hover:bg-slate-100;
+}
+@utility chip {
+  @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium;
+}
+
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.animate-fade-up {
+  animation: fade-up 0.35s ease-out both;
+}
+
+/* ------------------------------------------------------------------ 拍卖 */
+@keyframes live-dot {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(244 63 94 / 0.7); }
+  70% { box-shadow: 0 0 0 7px rgb(244 63 94 / 0); }
+}
+.live-dot {
+  @apply inline-block size-2 rounded-full bg-rose-500;
+  animation: live-dot 1.6s infinite;
+}
+@keyframes price-flash {
+  0% { color: #fde047; text-shadow: 0 0 24px rgb(253 224 71 / 0.9); transform: scale(1.06); }
+  100% { text-shadow: 0 0 0 transparent; transform: none; }
+}
+.price-flash {
+  animation: price-flash 0.9s ease-out;
+}
+@keyframes slide-in {
+  from { opacity: 0; transform: translateX(-14px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+.animate-slide-in {
+  animation: slide-in 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+@keyframes urgent {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+.animate-urgent {
+  animation: urgent 0.9s ease-in-out infinite;
+}
+@keyframes hammer {
+  0% { transform: rotate(-60deg) translateY(-30px); opacity: 0; }
+  40% { transform: rotate(-60deg); opacity: 1; }
+  60% { transform: rotate(12deg); }
+  70% { transform: rotate(-4deg); }
+  100% { transform: rotate(0); opacity: 1; }
+}
+.animate-hammer {
+  transform-origin: 80% 80%;
+  animation: hammer 0.9s cubic-bezier(0.3, 0.7, 0.4, 1) both;
+}
+@keyframes stamp {
+  0% { transform: scale(2.4); opacity: 0; }
+  60% { transform: scale(0.94); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.animate-stamp {
+  animation: stamp 0.5s 0.55s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+@keyframes confetti-fall {
+  0% { transform: translate3d(0, -20vh, 0) rotate(0); opacity: 1; }
+  100% { transform: translate3d(var(--dx), 105vh, 0) rotate(var(--rot)); opacity: 0.9; }
+}
+.confetti {
+  position: absolute;
+  top: 0;
+  width: 8px;
+  height: 14px;
+  border-radius: 2px;
+  animation: confetti-fall var(--dur) var(--delay) cubic-bezier(0.25, 0.4, 0.5, 1) both;
+}
+@keyframes extend-pop {
+  0% { transform: translateY(8px) scale(0.8); opacity: 0; }
+  20% { transform: none; opacity: 1; }
+  80% { opacity: 1; }
+  100% { transform: translateY(-10px); opacity: 0; }
+}
+.animate-extend-pop {
+  animation: extend-pop 2.6s ease-out both;
+}
+@keyframes step-glow {
+  0% { background-color: rgb(250 204 21 / 0.28); }
+  100% { background-color: transparent; }
+}
+.animate-step-glow {
+  animation: step-glow 1.4s ease-out both;
+}
+.stage-bg {
+  background:
+    radial-gradient(900px 380px at 15% -10%, rgb(249 115 22 / 0.28), transparent 60%),
+    radial-gradient(700px 360px at 95% 0%, rgb(99 102 241 / 0.30), transparent 60%),
+    linear-gradient(180deg, #0b1020 0%, #111827 100%);
+}
+
+/* ------------------------------------------------------------------ 交易所 */
+@keyframes hxy-marquee {
+  to { transform: translateX(-50%); }
+}
+.animate-marquee {
+  animation: hxy-marquee 40s linear infinite;
+}
+
+/* 交易所：强平全屏告警 —— 红色暗角闪烁两次，卡片弹入后淡出 */
+@keyframes liq-vignette {
+  0%, 100% { box-shadow: inset 0 0 0 0 rgba(255, 30, 60, 0); background: rgba(255, 30, 60, 0); }
+  15%, 45% { box-shadow: inset 0 0 220px 40px rgba(255, 30, 60, 0.75); background: rgba(255, 30, 60, 0.12); }
+  30% { box-shadow: inset 0 0 120px 10px rgba(255, 30, 60, 0.35); background: rgba(255, 30, 60, 0.04); }
+}
+@keyframes liq-card {
+  0% { transform: scale(1.35); opacity: 0; }
+  12% { transform: scale(1); opacity: 1; }
+  85% { opacity: 1; }
+  100% { opacity: 0; transform: scale(0.96); }
+}
+.liq-overlay { animation: liq-vignette 3.8s ease-out both; }
+.liq-card { animation: liq-card 3.8s cubic-bezier(.2,.9,.3,1.2) both; }

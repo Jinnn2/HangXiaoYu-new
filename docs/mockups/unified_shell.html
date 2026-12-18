@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>航小鱼 · 统一外壳方案对比图</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+/* ================================================================
+   一套设计规范：所有颜色、圆角、字号都从变量取值。
+   [data-surface="dark"] 只是同一套变量的深色取值 —— 交易所与拍卖的"进行中"区域用它。
+   ================================================================ */
+:root {
+  --brand: #4f6bff;            /* 可点击：按钮、链接、选中态（全站唯一的行动色） */
+  --brand-soft: #eef1ff;
+  --up: #f0364f;               /* 只用于价格变化：涨 / 买 */
+  --down: #0fae7a;             /* 只用于价格变化：跌 / 卖 */
+  --pending: #f59e0b;          /* 状态：待处理 */
+  --done: #10b981;             /* 状态：已完成 */
+  --risk: #ef4444;             /* 状态：风险 */
+  --acc-market: #4f6bff;       /* 模块辅助色：只出现在小标记上 */
+  --acc-auction: #f97316;
+  --acc-exchange: #8b5cf6;
+
+  --bg: #f5f7fb; --surface: #ffffff; --surface-2: #f1f4f9; --line: #e5e9f0;
+  --text: #0f172a; --text-2: #475569; --text-3: #94a3b8;
+  --radius: 14px; --radius-sm: 8px;
+  --font: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --mono: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+}
+[data-surface="dark"] {
+  --bg: #0a0d13; --surface: #0f141c; --surface-2: #151b26; --line: #1f2735;
+  --text: #e6ebf3; --text-2: #9aa6b8; --text-3: #5d6a7e;
+  --brand-soft: rgba(79,107,255,.16);
+  --up: #ff4d64; --down: #16c98d;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: var(--font); background: #dfe4ec; color: #0f172a; overflow-x: hidden; }
+.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.up { color: var(--up); } .down { color: var(--down); }
+
+/* ---------------- 版面：标题 + 三个并排的浏览器窗口 + 规范说明 ---------------- */
+.stage { width: 1680px; padding: 36px 40px 44px; transform-origin: top left; }
+.head h1 { font-size: 26px; letter-spacing: .5px; }
+.head p { margin-top: 6px; color: #475569; font-size: 14px; }
+.row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; margin-top: 26px; }
+.cap { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
+.cap b { font-size: 16px; }
+.cap span { font-size: 12.5px; color: #64748b; }
+.dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+
+.win { border-radius: 14px; overflow: hidden; background: var(--bg); box-shadow: 0 18px 50px rgba(15,23,42,.18), 0 0 0 1px rgba(15,23,42,.06); height: 900px; display: flex; flex-direction: column; }
+.chrome { height: 30px; background: #e9edf3; display: flex; align-items: center; gap: 6px; padding: 0 12px; flex-shrink: 0; }
+.chrome i { width: 10px; height: 10px; border-radius: 50%; background: #cbd2dc; }
+.chrome .url { margin-left: 12px; flex: 1; height: 18px; border-radius: 6px; background: #fff; font: 11px var(--mono); color: #64748b; padding: 2px 10px; }
+
+/* ---------------- 全站统一顶栏（三页完全相同） ---------------- */
+.nav { white-space: nowrap; height: 54px; background: rgba(255,255,255,.92); border-bottom: 1px solid #e5e9f0; display: flex; align-items: center; gap: 14px; padding: 0 16px; flex-shrink: 0; color: #0f172a; }
+.logo { white-space: nowrap; flex-shrink: 0; display: flex; align-items: center; gap: 7px; font-weight: 800; font-size: 14px; }
+.logo i { width: 26px; height: 26px; border-radius: 8px; background: linear-gradient(135deg, #4f6bff, #7c5cff); box-shadow: 0 4px 12px rgba(79,107,255,.35); }
+.tabs { display: flex; gap: 1px; font-size: 12px; white-space: nowrap; }
+.tabs a { padding: 5px 7px; border-radius: 8px; color: #475569; text-decoration: none; display: flex; align-items: center; gap: 5px; }
+.tabs a .m { width: 6px; height: 6px; border-radius: 50%; }
+.tabs a.on { background: #0f172a; color: #fff; }
+.wallet { margin-left: auto; display: flex; align-items: center; gap: 8px; padding: 4px 6px 4px 10px; border: 1px solid #e5e9f0; border-radius: 999px; font-size: 12px; position: relative; }
+.wallet b { font-family: var(--mono); }
+.wallet .av { width: 24px; height: 24px; border-radius: 50%; background: var(--brand); color: #fff; display: grid; place-items: center; font-size: 11px; font-weight: 700; }
+
+/* ---------------- 公共组件 ---------------- */
+.page { flex: 1; overflow: hidden; background: var(--bg); color: var(--text); }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 16px; border-radius: 10px; font-size: 13px; font-weight: 700; border: 0; background: var(--brand); color: #fff; box-shadow: 0 6px 16px rgba(79,107,255,.3); }
+.btn.ghost { background: var(--surface-2); color: var(--text); box-shadow: none; border: 1px solid var(--line); }
+.chip { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; }
+.chip.pending { background: color-mix(in srgb, var(--pending) 14%, transparent); color: #b45309; }
+.chip.done { background: color-mix(in srgb, var(--done) 14%, transparent); color: #047857; }
+[data-surface="dark"] .chip.pending { color: #fbbf24; } [data-surface="dark"] .chip.done { color: #34d399; }
+.tag { font-size: 10.5px; font-weight: 700; padding: 1px 7px; border-radius: 6px; letter-spacing: .3px; }
+.tag.auction { background: color-mix(in srgb, var(--acc-auction) 14%, transparent); color: var(--acc-auction); }
+.tag.exchange { background: color-mix(in srgb, var(--acc-exchange) 16%, transparent); color: var(--acc-exchange); }
+.live { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text-2); }
+.live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--done); box-shadow: 0 0 0 3px color-mix(in srgb, var(--done) 25%, transparent); animation: pulse 1.6s infinite; }
+@keyframes pulse { 50% { opacity: .35; } }
+.countdown { font-family: var(--mono); font-weight: 800; letter-spacing: 1px; }
+.muted { color: var(--text-3); } .sub { color: var(--text-2); }
+
+/* 跨模块"桥"：同一样东西在另外两个模块的价格 —— 三页都用同一个组件 */
+.bridge { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; border: 1px dashed color-mix(in srgb, var(--brand) 45%, transparent); background: var(--brand-soft); font-size: 11.5px; color: var(--text-2); }
+.bridge b { color: var(--text); font-family: var(--mono); }
+.bridge .arrow { margin-left: auto; color: var(--brand); font-weight: 700; }
+
+/* 数据库透视：全站同一个可展开的条 */
+.lens { border-top: 1px solid var(--line); background: var(--surface); padding: 10px 14px; font-size: 11px; }
+.lens .t { display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--text); }
+.lens .t .k { font-family: var(--mono); font-weight: 600; color: var(--acc-exchange); }
+.lens ol { margin-top: 7px; list-style: none; display: grid; gap: 3px; font-family: var(--mono); color: var(--text-2); }
+.lens li.hot { color: var(--text); background: color-mix(in srgb, var(--pending) 16%, transparent); border-radius: 5px; padding: 1px 5px; margin: 0 -5px; }
+
+/* ---------------- 页一：市场 ---------------- */
+.hero-m { margin: 14px 14px 0; padding: 16px; border-radius: var(--radius); background: linear-gradient(120deg, #4f6bff, #7c5cff 70%, #a78bfa); color: #fff; }
+.hero-m h3 { font-size: 17px; } .hero-m p { font-size: 11.5px; opacity: .85; margin-top: 4px; }
+.ways { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+.ways div { background: rgba(255,255,255,.14); border-radius: 10px; padding: 8px; font-size: 11px; }
+.ways div b { display: block; font-size: 12.5px; margin-bottom: 2px; }
+.ways div.on { background: #fff; color: #0f172a; }
+.filters { display: flex; gap: 6px; padding: 12px 14px 4px; font-size: 11.5px; }
+.filters span { padding: 4px 10px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); color: var(--text-2); }
+.filters span.on { background: var(--text); color: #fff; border-color: var(--text); }
+.grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; padding: 10px 14px; }
+.item { overflow: hidden; }
+.item .img { height: 96px; display: grid; place-items: center; font-size: 30px; }
+.item .body { padding: 9px 10px 10px; }
+.item .title { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.item .price { margin-top: 4px; display: flex; align-items: baseline; gap: 6px; }
+.item .price b { font-size: 17px; font-family: var(--mono); }
+.item .price s { font-size: 11px; color: var(--text-3); }
+.item .ref { margin-top: 6px; font-size: 10.5px; color: var(--text-2); display: flex; align-items: center; gap: 4px; }
+.item .ref b { font-family: var(--mono); color: var(--acc-exchange); }
+
+/* 钱包弹层（页一展开展示） */
+.pop { position: absolute; top: 40px; right: -4px; width: 268px; background: #fff; border: 1px solid #e5e9f0; border-radius: 14px; box-shadow: 0 18px 40px rgba(15,23,42,.18); padding: 14px; z-index: 5; color: #0f172a; }
+.pop .tot { font-size: 30px; font-weight: 800; font-family: var(--mono); }
+.pop .bar { display: flex; height: 7px; border-radius: 99px; overflow: hidden; margin: 10px 0; background: #eef1f6; }
+.pop ul { list-style: none; display: grid; gap: 5px; font-size: 11.5px; }
+.pop li { display: flex; justify-content: space-between; color: #475569; }
+.pop li b { font-family: var(--mono); color: #0f172a; }
+
+/* ---------------- 页二：拍卖详情 ---------------- */
+.crumb { padding: 12px 16px 0; font-size: 11.5px; color: var(--text-3); }
+.au-top { display: grid; grid-template-columns: 170px 1fr; gap: 14px; padding: 12px 16px; }
+.au-img { height: 170px; border-radius: var(--radius); background: linear-gradient(160deg, #fde7d3, #fbd5b5); display: grid; place-items: center; font-size: 56px; }
+.au-info h2 { font-size: 17px; line-height: 1.35; margin-top: 6px; }
+.au-info .seller { font-size: 11.5px; color: var(--text-2); margin-top: 6px; }
+.livezone { margin: 0 16px; border-radius: var(--radius); padding: 16px; position: relative; overflow: hidden; }
+.livezone::after { content: ""; position: absolute; inset: auto -40px -60px auto; width: 220px; height: 220px; border-radius: 50%; background: radial-gradient(circle, rgba(249,115,22,.28), transparent 65%); }
+.lz-row { display: flex; align-items: flex-end; gap: 18px; position: relative; z-index: 1; }
+.lz-row .lab { font-size: 11px; color: var(--text-2); }
+.big { font-size: 38px; font-weight: 800; font-family: var(--mono); line-height: 1; }
+.lz-cd { margin-left: auto; text-align: right; }
+.lz-cd .countdown { font-size: 26px; color: var(--acc-auction); }
+.bidbox { display: flex; gap: 8px; margin-top: 14px; position: relative; z-index: 1; }
+.bidbox .in { flex: 1; height: 36px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); display: flex; align-items: center; justify-content: space-between; padding: 0 12px; font-family: var(--mono); font-size: 14px; color: var(--text); }
+.snipe { margin-top: 10px; font-size: 11px; color: var(--text-2); position: relative; z-index: 1; }
+.snipe b { color: var(--acc-auction); }
+.bids { margin: 12px 16px 0; padding: 12px 14px; }
+.bids h4 { font-size: 12.5px; margin-bottom: 8px; display: flex; justify-content: space-between; }
+.bids li { list-style: none; display: grid; grid-template-columns: 1fr auto auto; gap: 10px; font-size: 11.5px; padding: 5px 0; border-top: 1px solid var(--line); }
+.bids li:first-of-type { border-top: 0; }
+
+/* ---------------- 页三：交易所 ---------------- */
+.tape { height: 26px; display: flex; align-items: center; gap: 22px; padding: 0 14px; font-size: 11px; white-space: nowrap; overflow: hidden; background: #fff; border-bottom: 1px solid #e5e9f0; color: #0f172a; }
+.tape b { margin-right: 4px; }
+.ex { display: grid; grid-template-columns: 112px 1fr; height: calc(100% - 26px); }
+.ex-list { border-right: 1px solid var(--line); background: var(--surface); padding-top: 8px; font-size: 11px; }
+.ex-list .sec { padding: 6px 10px 3px; font-size: 10px; letter-spacing: 1.2px; color: var(--text-3); font-weight: 700; }
+.ex-list .it { padding: 6px 10px; border-left: 2px solid transparent; }
+.ex-list .it.on { border-left-color: var(--brand); background: var(--brand-soft); }
+.ex-list .it div { display: flex; justify-content: space-between; }
+.ex-list .it b { color: var(--text); }
+.ex-main { display: flex; flex-direction: column; min-width: 0; }
+.ex-head { display: flex; align-items: flex-end; gap: 14px; padding: 12px 14px 10px; border-bottom: 1px solid var(--line); }
+.ex-head .sym { font-size: 15px; font-weight: 800; display: flex; gap: 6px; align-items: center; }
+.ex-head .px { font-size: 30px; font-weight: 800; line-height: 1; }
+.ex-head .stat { font-size: 10.5px; color: var(--text-3); }
+.ex-head .stat b { display: block; font-family: var(--mono); color: var(--text); font-size: 12px; }
+.ex-body { display: grid; grid-template-columns: 1fr 150px; flex: 1; min-height: 0; }
+.chart { position: relative; border-right: 1px solid var(--line); }
+.chart svg { width: 100%; height: 100%; display: block; }
+.book { font-size: 11px; font-family: var(--mono); padding: 6px 0; }
+.book div { display: flex; justify-content: space-between; padding: 2px 10px; position: relative; }
+.book div i { position: absolute; inset: 0 0 0 auto; }
+.book .mid { padding: 6px 10px; border-block: 1px solid var(--line); margin: 4px 0; font-size: 16px; font-weight: 800; }
+.ex-form { padding: 10px; border-top: 1px solid var(--line); display: grid; gap: 7px; }
+.ex-form .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 3px; background: var(--surface-2); border-radius: 9px; font-size: 12px; font-weight: 700; text-align: center; }
+.ex-form .seg span { padding: 5px 0; border-radius: 7px; color: var(--text-2); }
+.ex-form .seg .b { background: var(--up); color: #fff; }
+.ex-form .in { height: 30px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2); display: flex; justify-content: space-between; align-items: center; padding: 0 9px; font-size: 11.5px; color: var(--text-2); }
+.ex-form .in b { color: var(--text); font-family: var(--mono); }
+.ex-form .go { height: 34px; border-radius: 9px; background: var(--up); color: #fff; font-weight: 800; font-size: 13px; display: grid; place-items: center; }
+
+/* ---------------- 规范说明 ---------------- */
+.spec { margin-top: 30px; display: grid; grid-template-columns: 1fr 1.25fr 1fr 1fr; gap: 24px; }
+.spec .box { background: #fff; border-radius: 14px; padding: 16px 18px; box-shadow: 0 0 0 1px rgba(15,23,42,.06); }
+.spec h3 { font-size: 14px; margin-bottom: 10px; }
+.sw { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.sw div { font-size: 11px; color: #475569; }
+.sw div i { display: block; height: 30px; border-radius: 8px; margin-bottom: 4px; }
+.spec ul { list-style: none; display: grid; gap: 7px; font-size: 12.5px; color: #334155; }
+.spec ul li::before { content: "—"; color: #94a3b8; margin-right: 6px; }
+.spec .pop li::before { content: none; }
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+  <div class="head">
+    <h1>方向 C · 统一外壳 + 局部深色</h1>
+    <p>三页共用同一个顶栏、同一个钱包、同一套颜色与组件；"正在进行"的区域（拍卖出价区、交易所交易区）切换为同一套变量的深色取值。虚线框是三个模块之间的"桥"。</p>
+  </div>
+
+  <div class="row">
+    <!-- ========================= 页一：市场 ========================= -->
+    <div>
+      <div class="cap"><span class="dot" style="background:var(--acc-market)"></span><b>市场 · 一口价</b><span>浅色；首页出现"三种买卖方式"；教材卡片带交易所参考价</span></div>
+      <div class="win">
+        <div class="chrome"><i></i><i></i><i></i><div class="url">localhost:5173/</div></div>
+        <div class="nav">
+          <div class="logo"><i></i>航小鱼</div>
+          <div class="tabs">
+            <a>看板</a><a class="on"><span class="m" style="background:var(--acc-market)"></span>市场</a>
+            <a><span class="m" style="background:var(--acc-auction)"></span>拍卖</a>
+            <a><span class="m" style="background:var(--acc-exchange)"></span>交易所</a><a>估价</a><a>订单</a>
+          </div>
+          <div class="wallet">总资产 <b>746</b><span class="av">林</span>
+          </div>
+        </div>
+        <div class="page">
+          <div class="hero-m">
+            <h3>同一个积分账户，三种买卖方式</h3>
+            <p>所有交易都走同一套复式记账，每一笔都能在数据库里对上账</p>
+            <div class="ways">
+              <div class="on"><b>一口价</b>742 件在售</div>
+              <div><b>拍卖 · 价高者得</b>3 场进行中</div>
+              <div><b>交易所 · 撮合成交</b>10 个合约</div>
+            </div>
+          </div>
+          <div class="filters"><span class="on">全部</span><span>教材书籍</span><span>数码电子</span><span>生活用品</span><span>运动户外</span></div>
+          <div class="grid">
+            <div class="card item">
+              <div class="img" style="background:#eef2ff">📘</div>
+              <div class="body">
+                <div class="title">高等数学（同济第八版）上册</div>
+                <div class="price"><b>18</b><s>52</s><span class="chip done" style="margin-left:auto">在售</span></div>
+                <div class="ref"><span class="tag exchange">交易所</span>MATH1 参考价 <b>22</b></div>
+              </div>
+            </div>
+            <div class="card item">
+              <div class="img" style="background:#fff3e6">🎓</div>
+              <div class="body">
+                <div class="title">学位服 硕士 可外借拍照</div>
+                <div class="price"><b>30</b><span class="tag auction" style="margin-left:auto">拍卖中</span></div>
+                <div class="ref"><span class="tag exchange">期货</span>GOWN-2706 现价 <b>46</b></div>
+              </div>
+            </div>
+            <div class="card item">
+              <div class="img" style="background:#ecfdf5">🎧</div>
+              <div class="body">
+                <div class="title">小米蓝牙耳机 Air2</div>
+                <div class="price"><b>95</b><s>199</s><span class="chip done" style="margin-left:auto">在售</span></div>
+              </div>
+            </div>
+            <div class="card item">
+              <div class="img" style="background:#fdf2f8">🎟️</div>
+              <div class="body">
+                <div class="title">校运会纪念 T 恤 L 码</div>
+                <div class="price"><b>35</b><span class="tag auction" style="margin-left:auto">拍卖中</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="lens">
+          <div class="t">数据库透视 <span class="k">place_order → pay_order</span><span class="muted" style="margin-left:auto;font-weight:400">下单时展开</span></div>
+          <ol><li>1. SELECT … FROM listing FOR UPDATE —— 行锁防止重复下单</li><li class="hot">2. PAYMENT：买家 −18，托管 +18（复式记账）</li><li>3. COMMIT → NOTIFY hxy_live</li></ol>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========================= 页二：拍卖详情 ========================= -->
+    <div>
+      <div class="cap"><span class="dot" style="background:var(--acc-auction)"></span><b>拍卖详情 · 价高者得</b><span>页面浅色，只有"正在进行"的出价区是深色</span></div>
+      <div class="win">
+        <div class="chrome"><i></i><i></i><i></i><div class="url">localhost:5173/auctions/3</div></div>
+        <div class="nav">
+          <div class="logo"><i></i>航小鱼</div>
+          <div class="tabs">
+            <a>看板</a><a><span class="m" style="background:var(--acc-market)"></span>市场</a>
+            <a class="on"><span class="m" style="background:var(--acc-auction)"></span>拍卖</a>
+            <a><span class="m" style="background:var(--acc-exchange)"></span>交易所</a><a>估价</a><a>订单</a>
+          </div>
+          <div class="wallet">总资产 <b>746</b><span class="av">林</span></div>
+        </div>
+        <div class="page">
+          <div class="crumb">拍卖 / 服饰鞋包 / 学位服 硕士</div>
+          <div class="au-top">
+            <div class="au-img">🎓</div>
+            <div class="au-info">
+              <span class="tag auction">英式加价 · 防狙击顺延</span>
+              <h2>学位服 硕士 可外借拍照（含帽子和垂布）</h2>
+              <div class="seller">卖家 林同学 · 信誉 85 · 成色 5 / 5</div>
+              <div style="margin-top:10px;display:flex;gap:6px"><span class="chip pending">保留价未达到</span><span class="chip done">已出价 3 次</span></div>
+              <div class="bridge" style="margin-top:12px"><span class="tag exchange">期货</span>同类标的 GOWN-2706 现价 <b>46</b> · 毕业季交割<span class="arrow">去交易所 →</span></div>
+            </div>
+          </div>
+
+          <div class="livezone card" data-surface="dark">
+            <div class="lz-row">
+              <div><div class="lab">当前领先出价</div><div class="big">35</div><div class="lab" style="margin-top:4px">领先者 e*** · 已冻结</div></div>
+              <div><div class="lab">最小加价</div><div class="mono" style="font-size:18px;font-weight:800">+5</div></div>
+              <div class="lz-cd"><span class="live">实时 · 数据库时间校正</span><div class="countdown">00:00:48</div><div class="lab">剩余 60 秒内出价将顺延</div></div>
+            </div>
+            <div class="bidbox"><div class="in"><span class="muted" style="font-size:11px;font-family:var(--font)">我的出价</span>40</div><span class="btn">出价 40</span></div>
+            <div class="snipe">出价后 <b>40</b> 积分从可用转入拍卖冻结（BID_HOLD）；被超越时原额退回（BID_RELEASE）</div>
+          </div>
+
+          <div class="card bids">
+            <h4>出价记录 <span class="live">LISTEN hxy_live</span></h4>
+            <ul>
+              <li><span>e*** <span class="chip done">领先</span></span><b class="mono">35</b><span class="muted">2 分钟前</span></li>
+              <li><span>a***</span><b class="mono">25</b><span class="muted">1 小时前</span></li>
+              <li><span>e***</span><b class="mono">20</b><span class="muted">3 小时前</span></li>
+            </ul>
+          </div>
+        </div>
+        <div class="lens">
+          <div class="t">数据库透视 <span class="k">place_bid</span><span class="muted" style="margin-left:auto;font-weight:400">出价时展开</span></div>
+          <ol><li>1. SELECT … FROM auction FOR UPDATE —— 行锁串行化出价</li><li class="hot">2. BID_RELEASE 退回前领先者 35 · BID_HOLD 冻结 40</li><li>3. ends_at 顺延到 出价时刻 + 60 秒</li></ol>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========================= 页三：交易所 ========================= -->
+    <div>
+      <div class="cap"><span class="dot" style="background:var(--acc-exchange)"></span><b>交易所 · 撮合成交</b><span>顶栏不变；行情带浅色；交易区是同一套变量的深色版</span></div>
+      <div class="win">
+        <div class="chrome"><i></i><i></i><i></i><div class="url">localhost:5173/exchange/MATH1</div></div>
+        <div class="nav">
+          <div class="logo"><i></i>航小鱼</div>
+          <div class="tabs">
+            <a>看板</a><a><span class="m" style="background:var(--acc-market)"></span>市场</a>
+            <a><span class="m" style="background:var(--acc-auction)"></span>拍卖</a>
+            <a class="on"><span class="m" style="background:var(--acc-exchange)"></span>交易所</a><a>估价</a><a>订单</a>
+          </div>
+          <div class="wallet">总资产 <b>746</b><span class="av">林</span></div>
+        </div>
+        <div class="tape"><span><b>SPORT</b><span class="mono">48</span> <span class="down mono">−4.0%</span></span><span><b>GALA</b><span class="mono">36</span> <span class="up mono">+2.9%</span></span><span><b>MATH1</b><span class="mono">22</span> <span class="up mono">+10%</span></span><span><b>CET-2706</b><span class="mono">29</span> <span class="down mono">−3.3%</span></span><span><b>GOWN-2706</b><span class="mono">46</span> <span class="down mono">−4.2%</span></span></div>
+        <div class="page" data-surface="dark">
+          <div class="ex">
+            <div class="ex-list">
+              <div class="sec">现货</div>
+              <div class="it"><div><b>SPORT</b><span class="down mono">48</span></div><div class="muted">校运会门票</div></div>
+              <div class="it"><div><b>GALA</b><span class="up mono">36</span></div><div class="muted">迎新晚会</div></div>
+              <div class="it on"><div><b>MATH1</b><span class="up mono">22</span></div><div class="muted">高数教材</div></div>
+              <div class="it"><div><b>CET</b><span class="up mono">33</span></div><div class="muted">四六级真题</div></div>
+              <div class="sec" style="margin-top:6px">期货</div>
+              <div class="it"><div><b>SPORT-2704</b></div><div class="muted"><span class="down mono">55</span> · 持仓 25</div></div>
+              <div class="it"><div><b>GOWN-2706</b></div><div class="muted"><span class="down mono">46</span> · 持仓 25</div></div>
+              <div class="it"><div><b>CET-2706</b></div><div class="muted"><span class="down mono">29</span> · 持仓 25</div></div>
+            </div>
+            <div class="ex-main">
+              <div class="ex-head">
+                <div><div class="sym">MATH1 <span class="tag exchange">现货</span></div><div class="muted" style="font-size:11px;margin-top:2px">高数（上）教材 · 每本</div></div>
+                <div class="px up mono">22</div>
+                <div class="stat">涨跌<b class="up">+2 · +10%</b></div>
+                <div class="stat">24h 成交<b>31 本</b></div>
+                <div class="stat" style="margin-left:auto;text-align:right">距结算<b class="countdown" style="color:var(--pending)">13:17:56</b></div>
+              </div>
+              <div style="padding:8px 12px 0"><div class="bridge"><span class="tag" style="background:var(--brand-soft);color:var(--brand)">市场</span>同款在售 <b>3</b> 件 · 最低 <b>18</b> · 估价参考已引用本价<span class="arrow">去市场 →</span></div></div>
+              <div class="ex-body">
+                <div class="chart">
+                  <svg viewBox="0 0 300 330" preserveAspectRatio="none" id="kline"></svg>
+                </div>
+                <div style="display:flex;flex-direction:column">
+                  <div class="book" id="book"></div>
+                  <div class="ex-form">
+                    <div class="seg"><span class="b">买入</span><span>卖出</span></div>
+                    <div class="in">价格<b>22</b></div>
+                    <div class="in">数量<b>1 本</b></div>
+                    <div class="in">需冻结<b>22</b></div>
+                    <div class="go">买入 MATH1</div>
+                  </div>
+                </div>
+              </div>
+              <div class="lens">
+                <div class="t">数据库透视 <span class="k">ex_place_order</span><span class="live" style="margin-left:auto">成交时自动展开</span></div>
+                <ol><li>1. pg_advisory_xact_lock(7101, 合约) —— 咨询锁串行撮合</li><li class="hot">2. 沿部分索引 ex_book_ask 取最优卖单 · 成交 1 @ 22</li><li>3. 生成现货订单 · SPOT_PAYMENT 冻结 → 托管</li></ol>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================= 规范说明 ========================= -->
+  <div class="spec">
+    <div class="box">
+      <h3>钱包 · 点击任意页顶栏的"总资产"展开</h3>
+            <div class="pop" style="position:static;width:auto;box-shadow:none;border:0;padding:0">
+              <div style="display:flex;justify-content:space-between;font-size:12px;color:#64748b">我的钱包<span>可用 <b class="mono" style="color:#0f172a">490</b></span></div>
+              <div class="tot">746</div>
+              <div class="bar"><i style="width:65%;background:#4f6bff"></i><i style="width:9%;background:#f59e0b"></i><i style="width:25%;background:#8b5cf6"></i></div>
+              <ul>
+                <li><span>● 可用积分</span><b>490</b></li>
+                <li><span style="color:#b45309">● 订单托管 · 1 笔</span><b>70</b></li>
+                <li><span style="color:#ea580c">● 拍卖冻结</span><b>0</b></li>
+                <li><span style="color:#7c3aed">● 期货保证金 · 空 7 手</span><b>184</b></li>
+                <li><span>○ 期货未结算盈亏</span><b class="up">+2</b></li>
+              </ul>
+            </div>
+    </div>
+    <div class="box">
+      <h3>颜色按"用途"分，不按"模块"分</h3>
+      <div class="sw">
+        <div><i style="background:#4f6bff"></i>行动色 · 按钮链接</div>
+        <div><i style="background:#f0364f"></i>涨 / 买（只用于价格）</div>
+        <div><i style="background:#0fae7a"></i>跌 / 卖（只用于价格）</div>
+        <div><i style="background:#0a0d13"></i>深色表面 · 进行中</div>
+        <div><i style="background:#f59e0b"></i>状态 · 待处理</div>
+        <div><i style="background:#10b981"></i>状态 · 已完成</div>
+        <div><i style="background:#ef4444"></i>状态 · 风险 / 强平</div>
+        <div><i style="background:linear-gradient(90deg,#4f6bff 33%,#f97316 33% 66%,#8b5cf6 66%)"></i>模块辅助色 · 只做小标记</div>
+      </div>
+    </div>
+    <div class="box">
+      <h3>三页共用的组件</h3>
+      <ul>
+        <li>顶栏与钱包（总资产 / 可用积分 / 各项占用，见左侧）</li>
+        <li>价格数字：等宽字体、涨跌着色规则统一</li>
+        <li>倒计时 + 实时标记（以数据库时间校正）</li>
+        <li>状态标签、模块标签、卡片、按钮</li>
+        <li>"桥"：同一样东西在另外两个模块的价格</li>
+        <li>数据库透视条：锁 → 流水 → NOTIFY</li>
+      </ul>
+    </div>
+    <div class="box">
+      <h3>和现在相比</h3>
+      <ul>
+        <li>交易所不再全屏独立，顶栏、logo、钱包与全站一致</li>
+        <li>交易所的主按钮色从自有的亮蓝改为全站行动色</li>
+        <li>拍卖只把出价区做成深色，其余保持浅色</li>
+        <li>市场首页明确"三种买卖方式"共用一个账户</li>
+        <li>数据库透视从交易所独有变为全站贯穿</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<script>
+// 迷你 K 线与盘口（纯展示数据）
+(function () {
+  const svg = document.getElementById("kline");
+  let px = 19, out = "";
+  const n = 34, w = 300 / n;
+  for (let i = 0; i < n; i++) {
+    const o = px, c = Math.max(17, Math.min(25, o + Math.round((Math.sin(i * 1.7) + Math.cos(i * .9) * .8 + (i > 24 ? .9 : 0)))));
+    const hi = Math.max(o, c) + (i % 3 === 0 ? 1 : 0.4), lo = Math.min(o, c) - (i % 4 === 0 ? 1 : 0.4);
+    const y = (v) => 250 - (v - 16) * 24;
+    const col = c >= o ? "var(--up)" : "var(--down)";
+    const x = i * w + w / 2;
+    out += `<line x1="${x}" x2="${x}" y1="${y(hi)}" y2="${y(lo)}" stroke="${col}" stroke-width="1"/>`;
+    out += `<rect x="${x - w * .32}" width="${w * .64}" y="${Math.min(y(o), y(c))}" height="${Math.max(2, Math.abs(y(o) - y(c)))}" fill="${col}"/>`;
+    const vol = 8 + ((i * 37) % 23);
+    out += `<rect x="${x - w * .32}" width="${w * .64}" y="${330 - vol}" height="${vol}" fill="${col}" opacity=".35"/>`;
+    px = c;
+  }
+  out += `<line x1="0" x2="300" y1="${250 - (20 - 16) * 24}" y2="${250 - (20 - 16) * 24}" stroke="#f5b942" stroke-dasharray="4 4" stroke-width="1"/>`;
+  out += `<text x="4" y="${250 - (20 - 16) * 24 - 4}" fill="#f5b942" font-size="9">结算价 20</text>`;
+  svg.innerHTML = out;
+  const book = document.getElementById("book");
+  const asks = [[25, 4], [24, 7], [23, 3]], bids = [[21, 6], [20, 9], [19, 2]];
+  let h = "";
+  asks.forEach(([p, q]) => h += `<div><i style="width:${q * 9}%;background:color-mix(in srgb,var(--down) 14%,transparent)"></i><span class="down">${p}</span><span>${q}</span></div>`);
+  h += `<div class="mid up">22</div>`;
+  bids.forEach(([p, q]) => h += `<div><i style="width:${q * 9}%;background:color-mix(in srgb,var(--up) 14%,transparent)"></i><span class="up">${p}</span><span>${q}</span></div>`);
+  book.innerHTML = h;
+})();
+// 整张图按窗口宽度缩放，三页始终并排
+function fit() { const s = Math.min(1, (document.documentElement.clientWidth - 4) / 1680); const st = document.getElementById("stage"); st.style.zoom = s; }
+addEventListener("resize", fit); fit();
+</script>
+</body>
+</html>

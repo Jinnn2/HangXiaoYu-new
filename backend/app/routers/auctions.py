@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+from .exchange import ex_refs
 from ..db import BusinessError, fetch_all, fetch_one, fetch_value
 from ..deps import current_user, optional_user
 from ..live import hub
@@ -93,6 +94,7 @@ def auction_detail_data(auction_id: int, user: dict | None) -> dict:
         "SELECT * FROM hxy.v_auction_bids WHERE auction_id = %s ORDER BY bid_id DESC LIMIT 100",
         (auction_id,))
     item["server_time"] = fetch_value("SELECT clock_timestamp()")
+    item["exchange_ref"] = ex_refs([item["listing_id"]]).get(item["listing_id"])
     item["is_seller"] = bool(user and user["user_id"] == item["seller_id"])
     item["my_leading"] = bool(user and user["user_id"] == item["leading_bidder_id"])
     item["my_spendable_points"] = None

@@ -15,7 +15,7 @@ TEST_DB = "hxy_api_test"
 DB_DIR = Path(__file__).resolve().parents[2] / "db"
 FILES = ["01_schema.sql", "02_indexes.sql", "03_triggers.sql", "04_functions_user.sql",
          "05_functions_listing.sql", "06_functions_valuation.sql", "07_functions_trade.sql",
-         "08_views.sql", "10_live.sql", "11_auction.sql", "12_exchange.sql", "09_seed.sql"]
+         "08_views.sql", "10_live.sql", "11_auction.sql", "12_exchange.sql", "13_futures.sql", "09_seed.sql"]
 
 with psycopg.connect(ADMIN_URL, autocommit=True) as conn:
     conn.execute(f"DROP DATABASE IF EXISTS {TEST_DB} WITH (FORCE)")

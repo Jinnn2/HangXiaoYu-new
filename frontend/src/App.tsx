@@ -20,6 +20,9 @@ import SellerPage from "./pages/Seller";
 import AuctionHall from "./pages/AuctionHall";
 import AuctionRoom from "./pages/AuctionRoom";
 import ExchangePage from "./pages/Exchange";
+import ExchangeHome from "./pages/ExchangeHome";
+import { get, type UserAssets } from "./api";
+import { WalletBreakdown } from "./bridge";
 
 function Logo() {
   return (
@@ -47,6 +50,9 @@ function UserMenu() {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
+  const [assets, setAssets] = useState<UserAssets | null>(null);
+  // 钱包：总资产与各项占用；可用积分变化（me 刷新）或展开菜单时重新读取
+  useEffect(() => { if (me) get<UserAssets>("/me/assets").then(setAssets).catch(() => setAssets(null)); }, [me, open]);
   useEffect(() => {
     const close = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false);
     document.addEventListener("mousedown", close);
@@ -62,14 +68,18 @@ function UserMenu() {
         <span className="grid size-8 place-items-center rounded-full bg-gradient-to-br from-brand-400 to-indigo-500 text-sm font-bold text-white">
           {me.display_name.slice(0, 1)}
         </span>
-        <span className="hidden text-sm font-semibold tabular-nums text-slate-700 sm:block">{me.spendable_points.toLocaleString()}<span className="ml-0.5 text-xs font-normal text-slate-400">分</span></span>
+        <span className="hidden text-right leading-tight sm:block">
+          <span className="block text-[10px] text-slate-400">总资产</span>
+          <span className="block text-sm font-semibold tabular-nums text-slate-700">{(assets?.total_points ?? me.spendable_points).toLocaleString()}</span>
+        </span>
       </button>
       {open && (
-        <div className="animate-fade-up absolute right-0 top-12 z-50 w-60 rounded-2xl border border-slate-200/70 bg-white p-2 shadow-lift" onClick={() => setOpen(false)}>
+        <div className="animate-fade-up absolute right-0 top-12 z-50 w-72 rounded-2xl border border-slate-200/70 bg-white p-2 shadow-lift" onClick={() => setOpen(false)}>
           <div className="px-3 py-2">
             <p className="font-semibold text-slate-900">{me.display_name}</p>
             <p className="text-xs text-slate-400">学号 {me.student_no}</p>
           </div>
+          {assets && <div className="mx-1 rounded-xl bg-slate-50 p-3"><WalletBreakdown a={assets} /></div>}
           <div className="my-1 h-px bg-slate-100" />
           <Link to="/dashboard" className={item}><LayoutDashboard className="size-4" />我的看板</Link>
           <Link to="/account" className={item}><Wallet className="size-4" />我的账户</Link>
@@ -105,6 +115,8 @@ function Layout() {
   const { me } = useAuth();
   const location = useLocation();
   useEffect(() => { window.scrollTo(0, 0); }, [location.pathname]);
+  // 交易终端铺满导航以下的整个窗口；其余页面在居中的内容区里
+  const fullBleed = location.pathname.startsWith("/exchange/");
   const navCls = ({ isActive }: { isActive: boolean }) =>
     `flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-medium transition ${isActive ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`;
   return (
@@ -125,11 +137,11 @@ function Layout() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
+      <main className={fullBleed ? "" : "mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8"}>
         <Outlet />
       </main>
 
-      <footer className="mx-auto hidden max-w-7xl px-6 pb-10 pt-4 text-xs text-slate-400 md:block">
+      <footer className={`mx-auto hidden max-w-7xl px-6 pb-10 pt-4 text-xs text-slate-400 ${fullBleed ? "" : "md:block"}`}>
         航小鱼 · 《数据库系统原理》大作业 · 所有数据库操作均为原生 SQL（PostgreSQL 存储过程 + 触发器）
       </footer>
 
@@ -152,14 +164,14 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
-      <Route path="/exchange" element={<ExchangePage />} />
-      <Route path="/exchange/:symbol" element={<ExchangePage />} />
       <Route element={<Layout />}>
         <Route index element={<Home />} />
         <Route path="listings/:id" element={<ListingDetailPage />} />
         <Route path="users/:id" element={<SellerPage />} />
         <Route path="auctions" element={<AuctionHall />} />
         <Route path="auctions/:id" element={<AuctionRoom />} />
+        <Route path="exchange" element={<ExchangeHome />} />
+        <Route path="exchange/:symbol" element={<ExchangePage />} />
         <Route path="valuation" element={<ValuationPage />} />
         <Route path="sell" element={<RequireAuth><SellPage /></RequireAuth>} />
         <Route path="sell/:id" element={<RequireAuth><SellPage /></RequireAuth>} />

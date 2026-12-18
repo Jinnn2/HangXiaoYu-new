@@ -2,6 +2,7 @@ import { Link } from "react-router";
 import { Heart, ShieldCheck } from "lucide-react";
 import type { Listing } from "./api";
 import { CONDITION_LABEL, Cover, ListingStatusBadge, Points, timeAgo } from "./ui";
+import { ExchangeRefTag } from "./bridge";
 
 export default function ListingCard({ item, showStatus }: { item: Listing; showStatus?: boolean }) {
   const discount = item.original_price_points
@@ -29,6 +30,7 @@ export default function ListingCard({ item, showStatus }: { item: Listing; showS
             <span className="text-xs text-slate-400"><s>{item.original_price_points}</s> · {discount} 折</span>
           )}
         </div>
+        {item.exchange_ref && <div className="mt-1.5"><ExchangeRefTag r={item.exchange_ref} /></div>}
         <div className="mt-auto flex items-center justify-between pt-3 text-xs text-slate-500">
           <span className="flex items-center gap-1.5">
             <span className="grid size-5 place-items-center rounded-full bg-slate-100 text-[10px] font-bold text-slate-600">{item.seller_name.slice(0, 1)}</span>

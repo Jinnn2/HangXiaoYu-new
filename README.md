@@ -16,7 +16,7 @@
 ## 目录
 
 ```text
-db/         数据库：01_schema … 08_views、10_live 实时通知、11_auction 拍卖、12_exchange 交易所、09_seed 演示数据、install.sql、run_tests.py、tests/
+db/         数据库：01_schema … 08_views、10_live 实时通知、11_auction 拍卖、12_exchange 交易所、13_futures 期货、09_seed 演示数据、install.sql、run_tests.py、tests/
 backend/    FastAPI 服务器端（app/db.py 是唯一的数据库访问层）
 frontend/   React + Vite + Tailwind 客户端
 docs/       报告、E-R 图、截图、SQL 演示
@@ -36,7 +36,7 @@ psql -U postgres -d hangxiaoyu -v ON_ERROR_STOP=1 -f db/install.sql
 psql -U postgres -d hangxiaoyu -v ON_ERROR_STOP=1 -f db/09_seed.sql
 ```
 
-使用 pgAdmin 时：在 Query Tool 中按顺序打开并执行 `db/01_schema.sql` 到 `db/08_views.sql`、`db/10_live.sql`、`db/11_auction.sql`、`db/12_exchange.sql`，再执行 `db/09_seed.sql`。
+使用 pgAdmin 时：在 Query Tool 中按顺序打开并执行 `db/01_schema.sql` 到 `db/08_views.sql`、`db/10_live.sql`、`db/11_auction.sql`、`db/12_exchange.sql`、`db/13_futures.sql`，再执行 `db/09_seed.sql`。
 
 **2. 后端**
 
@@ -68,7 +68,7 @@ npm run dev                 # 打开 http://localhost:5173
 python db/run_tests.py
 ```
 
-在临时目录启动一个隔离的 PostgreSQL 实例（端口 55432），安装全部脚本，运行 `db/tests/` 下的 SQL 测试（共 221 项检查）、双会话并发测试和演示数据对账，结束后自动删除，不会碰任何已有数据库。只需要 PostgreSQL 自带的命令行工具；如果自动找不到，加 `--pg-bin "C:\Program Files\PostgreSQL\18\bin"`。
+在临时目录启动一个隔离的 PostgreSQL 实例（端口 55432），安装全部脚本，运行 `db/tests/` 下的 SQL 测试（共 339 项检查）、双会话并发测试和演示数据对账，结束后自动删除，不会碰任何已有数据库。只需要 PostgreSQL 自带的命令行工具；如果自动找不到，加 `--pg-bin "C:\Program Files\PostgreSQL\18\bin"`。
 
 ```powershell
 cd backend
@@ -97,6 +97,8 @@ API 测试会新建（并覆盖）一个名为 `hxy_api_test` 的数据库。
 | 交易系统共用底座（多类账户、数据驱动的记账规则、平台对账、订单来源） | ✓ | ✓ | — |
 | 拍卖（英式加价拍：出价冻结 / 退回、防狙击顺延、保留价、结拍生成订单） | ✓ | ✓ `/api/auctions` | ✓ 拍卖大厅、拍卖厅 |
 | 交易所现货（品种 / 合约、限价与市价委托、价格时间优先撮合、涨跌停、结算价滚动、成交生成订单） | ✓ | ✓ `/api/exchange` | ✓ 交易所终端（K 线、盘口、逐笔、数据库透视） |
+| 交易所期货（保证金、净持仓、盯市结算、强平、风险准备金兜底、到期实物交割与违约罚没） | ✓ | ✓ `/api/exchange`、`/api/me/exchange/positions` | ✓ 交易所主页、期货终端（持仓与风险度、结算划转、强平告警） |
+| 跨模块整合（总资产构成、市场 ⇄ 交易所参考价、三种买卖方式入口） | ✓ | ✓ `/api/me/assets`、`exchange_ref` | ✓ 顶栏钱包、商品与拍卖页的"桥"、首页入口 |
 | 实时通知（LISTEN / NOTIFY → SSE） | ✓ | ✓ `/api/live/stream` | 待做（数据库透视大屏） |
 
 尚未实现：商品图片上传（目前填图片链接，不填则显示分类封面）、站内消息通知、物流信息、成交后售后申诉。

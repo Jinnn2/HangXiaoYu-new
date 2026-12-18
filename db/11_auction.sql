@@ -17,7 +17,9 @@ CREATE OR REPLACE FUNCTION hxy.post_transfer(
     p_amount     BIGINT,
     p_order_id   BIGINT DEFAULT NULL,
     p_bid_id     BIGINT DEFAULT NULL,
-    p_ex_order_id BIGINT DEFAULT NULL
+    p_ex_order_id BIGINT DEFAULT NULL,
+    p_settlement_id BIGINT DEFAULT NULL,
+    p_delivery_id BIGINT DEFAULT NULL
 ) RETURNS BIGINT
 LANGUAGE plpgsql AS $$
 DECLARE
@@ -25,11 +27,36 @@ DECLARE
 BEGIN
     UPDATE hxy.point_account SET balance_points = balance_points - p_amount WHERE account_id = p_from;
     UPDATE hxy.point_account SET balance_points = balance_points + p_amount WHERE account_id = p_to;
-    INSERT INTO hxy.point_transfer (event_type, occurred_at, order_id, bid_id, ex_order_id)
-    VALUES (p_event, clock_timestamp(), p_order_id, p_bid_id, p_ex_order_id)
+    INSERT INTO hxy.point_transfer (event_type, occurred_at, order_id, bid_id, ex_order_id, settlement_id, delivery_id)
+    VALUES (p_event, clock_timestamp(), p_order_id, p_bid_id, p_ex_order_id, p_settlement_id, p_delivery_id)
     RETURNING transfer_id INTO v_transfer_id;
     INSERT INTO hxy.balance_ledger (transfer_id, account_id, delta_points)
     VALUES (v_transfer_id, p_from, -p_amount), (v_transfer_id, p_to, p_amount);
+    RETURN v_transfer_id;
+END $$;
+
+-- 多腿转移：p_accounts[i] 变动 p_deltas[i]（为 0 的腿跳过）。合计为 0 由提交时的记账检查保证。
+CREATE OR REPLACE FUNCTION hxy.post_transfer_legs(
+    p_event         TEXT,
+    p_accounts      BIGINT[],
+    p_deltas        BIGINT[],
+    p_order_id      BIGINT DEFAULT NULL,
+    p_settlement_id BIGINT DEFAULT NULL
+) RETURNS BIGINT
+LANGUAGE plpgsql AS $$
+DECLARE
+    v_transfer_id BIGINT;
+BEGIN
+    INSERT INTO hxy.point_transfer (event_type, occurred_at, order_id, settlement_id)
+    VALUES (p_event, clock_timestamp(), p_order_id, p_settlement_id)
+    RETURNING transfer_id INTO v_transfer_id;
+    UPDATE hxy.point_account a SET balance_points = a.balance_points + l.delta
+      FROM unnest(p_accounts, p_deltas) AS l(account_id, delta)
+     WHERE a.account_id = l.account_id AND l.delta <> 0;
+    INSERT INTO hxy.balance_ledger (transfer_id, account_id, delta_points)
+    SELECT v_transfer_id, l.account_id, l.delta
+      FROM unnest(p_accounts, p_deltas) AS l(account_id, delta)
+     WHERE l.delta <> 0;
     RETURN v_transfer_id;
 END $$;
 

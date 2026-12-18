@@ -14,6 +14,7 @@ DECLARE
     cat_digital INT; cat_book INT; cat_life INT; cat_sport INT; cat_cloth INT; cat_fun INT;
     l BIGINT; o BIGINT; i INT; x BIGINT;
     mm1 BIGINT; mm2 BIGINT; ctr INTEGER; px BIGINT; q INTEGER; k INTEGER; spec RECORD; band RECORD;
+    pool BIGINT[]; maker BIGINT; taker BIGINT; mside TEXT;
     r RECORD;
     history BIGINT[] := '{}';
 BEGIN
@@ -93,6 +94,8 @@ BEGIN
         '两本一起出，上册有笔记，下册几乎全新。', 3::SMALLINT, 104, 40);
     PERFORM hxy.create_listing(a, cat_cloth, '北面冲锋衣 M 码',
         '只穿过两次，尺码不合适。', 5::SMALLINT, 1299, 780);
+    PERFORM hxy.create_listing(d, cat_book, '英语四六级真题 近十年合订本',
+        '六级考完出，听力音频二维码可用，只在前两套上写了答案。', 4::SMALLINT, 58, 26);
     PERFORM hxy.create_listing(c, cat_fun, '雅马哈 F310 民谣吉他',
         '送调音器、变调夹和琴包。', 4::SMALLINT, 899, 450);
 
@@ -143,15 +146,15 @@ BEGIN
     mm2 := hxy.register_user('23379002', '做市商·小航', '123456', 30000);
     PERFORM setseed(0.42);
     FOR spec IN SELECT * FROM (VALUES
-        ('SPORT', '校运会门票（看台区）', cat_sport, '张', 5, '校运会开幕式看台区门票，实名可转让。', 48),
-        ('GALA',  '迎新晚会门票',         cat_fun,   '张', 5, '迎新晚会大礼堂门票，含荧光棒。', 35),
-        ('MATH1', '高数（上）教材·九成新', cat_book,  '本', 4, '同济第七版，九成新，少量笔记。', 22),
-        ('CET',   '四六级真题套装',       cat_book,  '套', 4, '近十年真题 + 听力音频，未做题。', 30),
-        ('MERCH', '校庆限定文创礼盒',     cat_life,  '盒', 5, '校庆限定款：徽章、明信片、帆布袋。', 68)
-    ) v(code, name, cat, unit, cond, descr, ref)
+        ('SPORT', '校运会门票（看台区）', cat_sport, '张', 5, '校运会开幕式看台区门票，实名可转让。', 48, '{门票,看台}'::TEXT[]),
+        ('GALA',  '迎新晚会门票',         cat_fun,   '张', 5, '迎新晚会大礼堂门票，含荧光棒。', 35, '{晚会}'::TEXT[]),
+        ('MATH1', '高数（上）教材·九成新', cat_book,  '本', 4, '同济第七版，九成新，少量笔记。', 22, '{高等数学,高数}'::TEXT[]),
+        ('CET',   '四六级真题套装',       cat_book,  '套', 4, '近十年真题 + 听力音频，未做题。', 30, '{四六级,英语四级,英语六级}'::TEXT[]),
+        ('MERCH', '校庆限定文创礼盒',     cat_life,  '盒', 5, '校庆限定款：徽章、明信片、帆布袋。', 68, '{校庆,文创}'::TEXT[])
+    ) v(code, name, cat, unit, cond, descr, ref, kw)
     LOOP
         ctr := hxy.ex_list_spot(v_admin, hxy.ex_create_product(v_admin, spec.code, spec.name, spec.cat, spec.unit,
-                                                               spec.cond::SMALLINT, spec.descr), spec.ref);
+                                                               spec.cond::SMALLINT, spec.descr, p_keywords => spec.kw), spec.ref);
         band := hxy.ex_price_band(ctr);
         px := spec.ref;
         FOR k IN 1 .. 144 LOOP
@@ -171,6 +174,43 @@ BEGIN
     FOR o IN SELECT order_id FROM hxy.ex_trade ORDER BY ex_trade_id LOOP
         PERFORM hxy.mark_order_delivered(o, (SELECT l2.seller_id FROM hxy.trade_order t2 JOIN hxy.listing l2 USING (listing_id) WHERE t2.order_id = o));
         PERFORM hxy.complete_order(o, 'BUYER_CONFIRMED', (SELECT buyer_id FROM hxy.trade_order WHERE order_id = o));
+    END LOOP;
+
+    -- ---------- 交易所期货：风险准备金注资；5 个期货合约（含一个 5 分钟结算的演示合约），
+    -- 做市账户与同学们之间成交 100 笔，形成多空持仓；价格向各自的"剧情目标"漂移（门票越近越贵、真题考后崩盘）
+    PERFORM hxy.ex_fund_insurance(v_admin, 5000);
+    pool := ARRAY[mm1, mm2, a, b, c, d, e];
+    FOR spec IN SELECT * FROM (VALUES
+        ('SPORT', 'SPORT-2704', '2027-04-17 17:00+08', '2027-04-20 12:00+08', '1 day',     52, 57),
+        ('GALA',  'GALA-2709',  '2027-09-03 17:00+08', '2027-09-06 12:00+08', '1 day',     38, 41),
+        ('CET',   'CET-2706',   '2027-06-10 17:00+08', '2027-06-13 12:00+08', '1 day',     32, 28),
+        ('GOWN',  'GOWN-2706',  '2027-06-18 17:00+08', '2027-06-22 12:00+08', '1 day',     45, 50),
+        ('MERCH', 'MERCH-2701', '2027-01-10 17:00+08', '2027-01-12 12:00+08', '5 minutes', 70, 74)
+    ) v(code, symbol, last_trade, delivery, settle, ref, target)
+    LOOP
+        IF spec.code = 'GOWN' THEN  -- 学士服租用：只有期货，没有现货
+            PERFORM hxy.ex_create_product(v_admin, 'GOWN', '学士服租用（一套）', cat_cloth, '套', 4::SMALLINT,
+                                          '毕业季学士服租用一套（含帽、垂布），交割后线下领取。',
+                                          p_keywords => ARRAY['学位服', '学士服']);
+        END IF;
+        ctr := hxy.ex_list_futures(v_admin, (SELECT product_id FROM hxy.ex_product WHERE code = spec.code), spec.ref,
+                                   spec.last_trade::TIMESTAMPTZ, spec.delivery::TIMESTAMPTZ, spec.settle::INTERVAL, spec.symbol);
+        band := hxy.ex_price_band(ctr);
+        px := spec.ref;
+        FOR k IN 1 .. 100 LOOP
+            px := LEAST(band.limit_up, GREATEST(band.limit_down,
+                        px + round((random() - 0.5) * 3 + (spec.target - px) * 0.05)::BIGINT));
+            q := 1 + floor(random() * 3)::INT;
+            maker := pool[1 + floor(random() * 7)::INT];
+            taker := pool[1 + floor(random() * 7)::INT];
+            CONTINUE WHEN maker = taker;
+            mside := CASE WHEN random() < 0.5 THEN 'BUY' ELSE 'SELL' END;
+            BEGIN  -- 某个同学保证金不够时，这一笔不成交（子事务回滚），继续下一笔
+                PERFORM hxy.ex_place_order(ctr, maker, mside, 'LIMIT', px, q, 'BOT');
+                PERFORM hxy.ex_place_order(ctr, taker, CASE mside WHEN 'BUY' THEN 'SELL' ELSE 'BUY' END, 'LIMIT', px, q, 'BOT');
+            EXCEPTION WHEN OTHERS THEN NULL;
+            END;
+        END LOOP;
     END LOOP;
 
     -- ---------- 把历史数据分散到过去 20 天，让看板有真实的时间分布。
@@ -271,13 +311,32 @@ BEGIN
     ALTER TABLE hxy.listing ENABLE TRIGGER USER;
     ALTER TABLE hxy.price_history ENABLE TRIGGER USER;
 
-    -- 补出过去两天的每日结算价（收盘价成为今天的涨跌停基准），再由做市账户挂出买卖各 5 档
+    -- 期货历史成交同样分散到过去 40 小时（每笔间隔 25 分钟），开仓时间随之提前
+    CREATE TEMP TABLE seed_fut_shift ON COMMIT DROP AS
+    SELECT t.ex_trade_id, t.buy_order_id, t.sell_order_id,
+           make_interval(mins => (row_number() OVER (PARTITION BY t.contract_id ORDER BY t.ex_trade_id DESC) * 25 - 7)::INT) AS d
+      FROM hxy.ex_trade t JOIN hxy.ex_contract fc ON fc.contract_id = t.contract_id
+     WHERE fc.kind = 'FUTURES';
+    ALTER TABLE hxy.ex_trade DISABLE TRIGGER USER;
+    ALTER TABLE hxy.ex_order DISABLE TRIGGER USER;
+    ALTER TABLE hxy.ex_position DISABLE TRIGGER USER;
+    UPDATE hxy.ex_trade t SET executed_at = t.executed_at - s.d FROM seed_fut_shift s WHERE s.ex_trade_id = t.ex_trade_id;
+    UPDATE hxy.ex_order eo SET created_at = eo.created_at - s.d, updated_at = eo.updated_at - s.d
+      FROM seed_fut_shift s WHERE eo.ex_order_id IN (s.buy_order_id, s.sell_order_id);
+    UPDATE hxy.ex_position SET opened_at = opened_at - make_interval(mins => (25 + (user_id * 37 + contract_id * 11) % 1800)::INT)
+     WHERE opened_at IS NOT NULL;
+    ALTER TABLE hxy.ex_trade ENABLE TRIGGER USER;
+    ALTER TABLE hxy.ex_order ENABLE TRIGGER USER;
+    ALTER TABLE hxy.ex_position ENABLE TRIGGER USER;
+
+    -- 补出过去两天的每日结算价（收盘价成为今天的涨跌停基准），期货按结算价盯市划转；再由做市账户挂出买卖各 5 档
     SET CONSTRAINTS ALL DEFERRED;  -- 上面为平移时间改成了立即检查；恢复为提交时检查复式记账
     UPDATE hxy.ex_contract SET next_settle_at = next_settle_at - INTERVAL '3 days';
     PERFORM hxy.ex_roll_settlements();
     FOR ctr IN SELECT contract_id FROM hxy.ex_contract ORDER BY contract_id LOOP
         band := hxy.ex_price_band(ctr);
-        px := (SELECT last_price FROM hxy.v_ex_ticker WHERE contract_id = ctr);
+        -- 最新价可能在今天的涨跌停之外（结算价取的是零点收盘价），先夹到区间内再向两侧挂单
+        px := LEAST(band.limit_up, GREATEST(band.limit_down, (SELECT last_price FROM hxy.v_ex_ticker WHERE contract_id = ctr)));
         FOR k IN 1 .. 5 LOOP
             IF px + k <= band.limit_up THEN
                 PERFORM hxy.ex_place_order(ctr, mm1, 'SELL', 'LIMIT', px + k, 1 + floor(random() * 6)::INT, 'BOT');

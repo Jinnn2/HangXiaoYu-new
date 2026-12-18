@@ -171,3 +171,29 @@ BEGIN
     PERFORM hxy_test.fails(format('UPDATE hxy.ex_contract SET symbol = ''X'' WHERE contract_id = %s', c), '不可修改', '合约代码不可修改');
     PERFORM hxy_test.ok(hxy_test.books_balanced(), '篡改尝试后账目平衡');
 END $t$;
+
+-- 市场 ⇄ 交易所的"桥"：同分类且标题含品种关键词的商品互相给出参考价
+DO $t$
+DECLARE admin BIGINT; u BIGINT; prod INTEGER; c INTEGER; l1 BIGINT; l2 BIGINT; l3 BIGINT; l4 BIGINT;
+BEGIN
+    admin := (SELECT user_id FROM hxy.app_user WHERE student_no = 'admin');
+    u := hxy_test.new_user('90101');
+    prod := hxy.ex_create_product(admin, 'CALC', '高数教材', 2, '本', p_keywords => ARRAY['高等数学', '高数', '高数']);
+    PERFORM hxy_test.ok((SELECT COUNT(*) FROM hxy.ex_product_keyword WHERE product_id = prod) = 2, '品种关键词去重后存为两行');
+    c := hxy.ex_list_spot(admin, prod, 25);
+    PERFORM hxy.ex_place_order(c, u, 'SELL', 'LIMIT', 24, 1);
+    PERFORM hxy.ex_place_order(c, hxy_test.new_user('90102'), 'BUY', 'LIMIT', 24, 1);
+    l1 := hxy.create_listing(u, 2, '高等数学 同济第八版 上册', '', 4::SMALLINT, 52, 18);
+    l2 := hxy.create_listing(u, 2, '高数辅导讲义', '', 4::SMALLINT, 30, 12);
+    l3 := hxy.create_listing(u, 1, '高等数学 计算器贴纸', '', 4::SMALLINT, NULL, 5);   -- 分类不同，不匹配
+    l4 := hxy.create_listing(u, 2, '线性代数', '', 4::SMALLINT, NULL, 9);              -- 不含关键词
+    PERFORM hxy_test.ok((SELECT spot_symbol = 'CALC' AND spot_price = 24 FROM hxy.v_listing_ex_ref WHERE listing_id = l1),
+                        '同分类、标题含关键词的商品匹配到品种，附现货最新价');
+    PERFORM hxy_test.ok(NOT EXISTS (SELECT 1 FROM hxy.v_listing_ex_ref WHERE listing_id IN (l3, l4)),
+                        '分类不同或标题不含关键词的商品不匹配');
+    PERFORM hxy_test.ok((SELECT on_sale_count = 2 AND min_price = 12 AND cheapest_listing_id = l2
+                           FROM hxy.v_ex_product_market WHERE product_id = prod),
+                        '品种在市场的在售件数 2、最低价 12（反向的桥）');
+    PERFORM hxy_test.fails(format('INSERT INTO hxy.ex_product_keyword VALUES (%s, '' 书 '')', prod),
+                           'ex_product_keyword_length', '关键词至少两个字');
+END $t$;

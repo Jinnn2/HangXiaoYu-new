@@ -281,11 +281,57 @@ def local_exchange():
            "并生成一张来源为“现货”的订单（1:1）；每张买单至多冻结一次（结算价为弱实体，部分键：结算时间）")
 
 
+def local_futures():
+    d = Diagram(1900, 1500, "局部 E-R 图（六）：期货持仓、盯市结算与到期交割")
+    d.entity("P", 420, 200, "品种")
+    d.entity("KW", 1100, 200, "关键词", weak=True)
+    d.entity("K", 420, 620, "合约")
+    d.entity("ST", 420, 1000, "结算价", weak=True)
+    d.entity("U", 1540, 620, "用户")
+    d.entity("T", 980, 1000, "积分转移")
+    d.entity("DL", 1540, 1000, "交割记录")
+    d.entity("O", 1540, 1340, "订单")
+    d.relation("kw", 760, 200, "识别")
+    d.relation("lst", 420, 410, "上市")
+    d.relation("settle", 420, 820, "结算")
+    d.relation("pos", 980, 620, "持仓")
+    d.relation("dbuy", 1440, 810, "交割买方")
+    d.relation("dsell", 1640, 810, "交割卖方")
+    d.relation("vm", 700, 1000, "盯市划转")
+    d.relation("pen", 1260, 1000, "违约罚没")
+    d.relation("pair", 1200, 1180, "配对交割")
+    d.relation("dgen", 1540, 1180, "交割生成")
+    d.link("P", "kw", "1"); d.link("KW", "kw", "N", total=True)
+    d.link("P", "lst", "1"); d.link("K", "lst", "N", total=True)
+    d.link("K", "settle", "1"); d.link("ST", "settle", "N", total=True)
+    d.link("K", "pos", "N"); d.link("U", "pos", "M")
+    d.link("U", "dbuy", "1"); d.link("DL", "dbuy", "N", total=True)
+    d.link("U", "dsell", "1"); d.link("DL", "dsell", "N", total=True)
+    d.link("ST", "vm", "1"); d.link("T", "vm", "N")
+    d.link("DL", "pen", "1"); d.link("T", "pen", "N")
+    d.link("K", "pair", "1", via=[(40, 620), (40, 1180)]); d.link("DL", "pair", "N", total=True, via=[(1400, 1180)])
+    d.link("DL", "dgen", "1"); d.link("O", "dgen", "1")
+    d.row("P", ["品种编号", "代码", "初始保证金比例", "维持保证金比例"], 100, 500, 260)
+    d.attr_at("KW", "关键词", 1100, 100, key=True)
+    d.column("K", ["合约编号", "合约代码", "交割时间", "最后交易时间"], 200, 620, 46)
+    d.row("pos", ["净持仓", "持仓成本", "开仓均价"], 515, 980, 140, keys=0)
+    d.row("pos", ["已实现盈亏", "开仓时间"], 725, 980, 170, keys=0)
+    d.attr_at("U", "用户编号", 1540, 530, key=True)
+    d.row("ST", ["结算时间", "结算价", "成交量"], 1090, 420, 130)
+    d.attr_at("T", "转移编号", 900, 1090, key=True)
+    d.attr_at("T", "事件类型", 1060, 1090)
+    d.column("DL", ["交割编号", "数量", "交割价", "履约保证金", "结果", "交割时间"], 1800, 1000, 42)
+    d.attr_at("O", "订单编号", 1400, 1340, key=True)
+    d.attr_at("O", "来源", 1680, 1340)
+    d.save("er_local_6_futures", "持仓是用户与期货合约之间带属性的 M:N 联系，同一合约上多空净持仓之和为 0；每个结算价恰好一次盯市划转；"
+           "到期按开仓先后配对多空，买方付款成功则生成一张来源为“期货交割”的订单（1:1），否则记为违约（关键词为弱实体）")
+
+
 # =====================================================================
 # 基本 E-R 图（合并、消除冗余后的全局图，仅保留主键）
 # =====================================================================
 def basic():
-    d = Diagram(2460, 1820, "航小鱼 基本 E-R 图（全局）")
+    d = Diagram(2460, 2100, "航小鱼 基本 E-R 图（全局）")
     d.entity("C", 180, 160, "分类")
     d.entity("L", 760, 160, "商品")
     d.entity("PH", 1320, 160, "价格历史", weak=True)
@@ -371,7 +417,29 @@ def basic():
     d.link("EO", "xbuy", "1"); d.link("X", "xbuy", "N", total=True)
     d.link("EO", "xsell", "1"); d.link("X", "xsell", "N", total=True)
     d.link("X", "xgen", "1", via=[(2330, 1480)]); d.link("O", "xgen", "1", total=True, via=[(1560, 600), (2330, 600)])
-    for key, label, x, y in [("P", "品种编号", 300, 1580), ("K", "合约编号", 610, 1580), ("ST", "结算时间", 960, 1700),
+    # 期货与跨模块参考：关键词、持仓、交割记录
+    d.entity("KW", 300, 1730, "关键词", weak=True)
+    d.entity("DL", 1320, 1900, "交割记录")
+    d.relation("kw", 300, 1610, "识别")
+    d.relation("pos", 380, 1150, "持仓")
+    d.relation("pair", 1040, 1900, "配对交割")
+    d.relation("dbuy", 1150, 1990, "交割买方")
+    d.relation("dsell", 1490, 1990, "交割卖方")
+    d.relation("dgen", 1600, 1900, "交割生成")
+    d.relation("vm", 1180, 1700, "盯市划转")
+    d.relation("pen", 1250, 1800, "违约罚没")
+    d.link("P", "kw", "1"); d.link("KW", "kw", "N", total=True)
+    d.link("U", "pos", "M", via=[(720, 640), (380, 640)]); d.link("K", "pos", "N")
+    d.link("K", "pair", "1", via=[(900, 1560), (900, 1900)]); d.link("DL", "pair", "N", total=True)
+    d.link("U", "dbuy", "1", via=[(440, 560), (440, 1990)]); d.link("DL", "dbuy", "N", total=True)
+    d.link("U", "dsell", "1", via=[(460, 560), (460, 2030), (1490, 2030)]); d.link("DL", "dsell", "N", total=True)
+    d.link("DL", "dgen", "1"); d.link("O", "dgen", "1", via=[(1400, 560), (2420, 560), (2420, 1900)])
+    d.link("ST", "vm", "1"); d.link("T", "vm", "N", via=[(1180, 1250)])
+    d.link("DL", "pen", "1"); d.link("T", "pen", "N", via=[(1120, 1250), (1120, 1800)])
+    d.attr_at("pos", "净持仓", 230, 1150)
+    for key, label, x, y in [("KW", "关键词", 130, 1730), ("DL", "交割编号", 1470, 1830)]:
+        d.attr_at(key, label, x, y, key=True)
+    for key, label, x, y in [("P", "品种编号", 130, 1480), ("K", "合约编号", 610, 1580), ("ST", "结算时间", 600, 1700),
                              ("EO", "委托编号", 1320, 1590), ("X", "成交编号", 1990, 1590)]:
         d.attr_at(key, label, x, y, key=True)
     d.attr_at("fav", "收藏时间", 960, 420)
@@ -381,7 +449,7 @@ def basic():
                              ("B", "流水编号", 1040, 820), ("T", "转移编号", 1450, 1085), ("E", "事件类型", 1480, 1170),
                              ("AU", "拍卖编号", 2150, 520), ("BID", "出价编号", 1990, 1010)]:
         d.attr_at(key, label, x, y, key=True)
-    d.save("er_basic", "20 个实体、32 个联系；只标出主键，完整属性见各局部 E-R 图与关系模式。粗线 = 全参与")
+    d.save("er_basic", "23 个实体、40 个联系；只标出主键，完整属性见各局部 E-R 图与关系模式。粗线 = 全参与")
 
 
 if __name__ == "__main__":
@@ -390,4 +458,5 @@ if __name__ == "__main__":
     local_points()
     local_auction()
     local_exchange()
+    local_futures()
     basic()

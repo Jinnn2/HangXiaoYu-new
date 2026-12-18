@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import { ArrowRight, Award, CheckCircle2, CreditCard, Lock, PackageCheck, Plus, ShieldCheck, ShoppingBag, Sparkles, Store, Truck } from "lucide-react";
+import { ArrowRight, Award, CheckCircle2, CreditCard, PackageCheck, Plus, ShieldCheck, ShoppingBag, Sparkles, Store, Truck, Wallet } from "lucide-react";
 import { get, type LedgerRow, type ListingStatus, type Me, type OrderStatus } from "../api";
 import { useAuth } from "../auth";
 import { InOutChart, SERIES, SegmentedBar, Sparkline } from "../charts";
@@ -10,14 +10,64 @@ interface Todo {
   order_id: number; listing_title: string; image_url: string | null; category_name: string; price_snapshot_points: number;
   status: OrderStatus; action: "PAY" | "CONFIRM" | "DELIVER"; due_at: string | null; buyer_name: string; seller_name: string; server_time: string;
 }
+interface Assets {
+  available_points: number; escrow_points: number; auction_hold_points: number; spot_hold_points: number;
+  margin_points: number; unsettled_pnl: number; total_points: number;
+}
 interface DashboardData {
   summary: Me;
+  assets: Assets;
   stats: { bought_count: number; bought_points: number; sold_count: number; sold_points: number; active_buying: number; active_selling: number };
   flow: { day: string; income: number; spend: number; closing_balance: number }[];
   todos: Todo[];
   listing_status: { status: ListingStatus; n: number }[];
   relist_buffer: { listing_id: number; title: string }[];
   recent: LedgerRow[];
+}
+
+// 总资产的构成：每一项都对应数据库里的一个账户余额或一项占用（见 hxy.v_user_assets）
+const ASSET_PARTS: { key: keyof Assets; label: string; color: string; hint: string; to?: string }[] = [
+  { key: "available_points", label: "可用积分", color: "#4f6bff", hint: "可以直接下单、出价、挂单" },
+  { key: "escrow_points", label: "订单托管", color: "#f59e0b", hint: "已付款，确认收货后转给卖家", to: "/orders" },
+  { key: "auction_hold_points", label: "拍卖冻结", color: "#f97316", hint: "领先出价冻结，被超越即退回", to: "/auctions" },
+  { key: "spot_hold_points", label: "现货挂单冻结", color: "#6366f1", hint: "未成交买单的 剩余数量 × 限价", to: "/exchange" },
+  { key: "margin_points", label: "期货保证金", color: "#d946ef", hint: "持仓与挂单的保证金占用", to: "/exchange" },
+];
+
+function AssetCard({ a }: { a: Assets }) {
+  const locked = a.total_points - a.available_points - a.unsettled_pnl;
+  const base = Math.max(1, ASSET_PARTS.reduce((x, p) => x + Math.max(0, a[p.key]), 0));
+  return (
+    <div className="card col-span-2 p-6 xl:col-span-1">
+      <div className="flex items-center justify-between">
+        <p className="text-sm font-medium text-slate-500">总资产</p>
+        <Wallet className="size-4 text-slate-400" />
+      </div>
+      <p className="mt-1 text-5xl font-bold tracking-tight text-slate-900">{a.total_points.toLocaleString()}</p>
+      <p className="mt-1 text-xs text-slate-500">
+        可用 <b className="text-slate-700">{a.available_points.toLocaleString()}</b> · 占用中 <b className="text-slate-700">{locked.toLocaleString()}</b>
+        {a.unsettled_pnl !== 0 && <> · 期货浮动 <b className={a.unsettled_pnl > 0 ? "text-rose-600" : "text-emerald-600"}>{a.unsettled_pnl > 0 ? "+" : ""}{a.unsettled_pnl}</b></>}
+      </p>
+      <div className="mt-4 flex h-2.5 overflow-hidden rounded-full bg-slate-100">
+        {ASSET_PARTS.map((p) => a[p.key] > 0 && <div key={p.key} title={`${p.label} ${a[p.key]}`} style={{ width: `${(a[p.key] / base) * 100}%`, background: p.color }} />)}
+      </div>
+      <ul className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
+        {ASSET_PARTS.map((p) => {
+          const row = (
+            <>
+              <span className="flex items-center gap-1.5 text-slate-500"><span className="size-2 rounded-full" style={{ background: p.color }} />{p.label}</span>
+              <b className={`tabular-nums ${a[p.key] ? "text-slate-800" : "text-slate-300"}`}>{a[p.key].toLocaleString()}</b>
+            </>
+          );
+          return <li key={p.key} title={p.hint}>{p.to && a[p.key] ? <Link to={p.to} className="flex justify-between hover:text-brand-600">{row}</Link> : <div className="flex justify-between">{row}</div>}</li>;
+        })}
+        <li title="按最新价估算、下次盯市结算才会划转" className="flex justify-between">
+          <span className="flex items-center gap-1.5 text-slate-500"><span className="size-2 rounded-full border border-slate-400" />期货未结算盈亏</span>
+          <b className={`tabular-nums ${a.unsettled_pnl > 0 ? "text-rose-600" : a.unsettled_pnl < 0 ? "text-emerald-600" : "text-slate-300"}`}>{a.unsettled_pnl > 0 ? "+" : ""}{a.unsettled_pnl}</b>
+        </li>
+      </ul>
+    </div>
+  );
 }
 
 const LISTING_ORDER: ListingStatus[] = ["ON_SALE", "PAYMENT_RESERVED", "TRADING", "RELIST_BUFFER", "AUCTION", "OFF_SHELF", "SOLD"];
@@ -76,16 +126,12 @@ export default function DashboardPage() {
 
       {/* 第一行：主数字 + 三个指标 */}
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-[1.35fr_1fr_1fr_1fr]">
-        <div className="card col-span-2 p-6 xl:col-span-1">
-          <p className="text-sm font-medium text-slate-500">可用积分</p>
-          <p className="mt-1 text-5xl font-bold tracking-tight text-slate-900">{s.spendable_points.toLocaleString()}</p>
-          <div className="mt-3"><Sparkline values={d.flow.map((f) => f.closing_balance)} /></div>
-          <p className="mt-2 text-xs text-slate-500">近 30 天 收入 <b className="text-slate-700">{income30}</b> · 支出 <b className="text-slate-700">{spend30}</b></p>
-        </div>
+        <AssetCard a={d.assets} />
         <div className="card p-5">
-          <div className="flex items-center justify-between"><p className="text-sm font-medium text-slate-500">托管中</p><Lock className="size-4 text-slate-400" /></div>
-          <p className="mt-2 text-2xl font-bold text-slate-900 sm:text-3xl">{s.escrow_points.toLocaleString()}</p>
-          <p className="mt-1 text-xs text-slate-500">{d.stats.active_buying} 笔购买进行中，确认收货后转给卖家</p>
+          <div className="flex items-center justify-between"><p className="text-sm font-medium text-slate-500">可用积分</p><CreditCard className="size-4 text-slate-400" /></div>
+          <p className="mt-2 text-2xl font-bold text-slate-900 sm:text-3xl">{s.spendable_points.toLocaleString()}</p>
+          <div className="mt-2"><Sparkline values={d.flow.map((f) => f.closing_balance)} /></div>
+          <p className="mt-1 text-xs text-slate-500">近 30 天 收入 <b className="text-slate-700">{income30}</b> · 支出 <b className="text-slate-700">{spend30}</b></p>
         </div>
         <div className="card p-5">
           <div className="flex items-center justify-between"><p className="text-sm font-medium text-slate-500">买家奖励分</p><Award className="size-4 text-slate-400" /></div>

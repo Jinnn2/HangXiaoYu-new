@@ -46,7 +46,7 @@ export default function OrdersPage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="truncate font-semibold text-slate-800">{o.listing_title}</span>
                   <OrderStatusBadge status={o.status} />
-                  {o.origin === "AUCTION" && <span className="chip bg-orange-50 text-orange-700 ring-1 ring-inset ring-orange-600/20">拍卖</span>}{o.origin === "SPOT" && <span className="chip bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-600/20">现货</span>}
+                  {o.origin === "AUCTION" && <span className="chip bg-orange-50 text-orange-700 ring-1 ring-inset ring-orange-600/20">拍卖</span>}{o.origin === "SPOT" && <span className="chip bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-600/20">现货</span>}{o.origin === "FUTURES_DELIVERY" && <span className="chip bg-violet-50 text-violet-700 ring-1 ring-inset ring-violet-600/20">期货交割</span>}
                 </div>
                 <p className="mt-1 text-xs text-slate-500">
                   订单 #{o.order_id} · {role === "buyer" ? `卖家 ${o.seller_name}` : `买家 ${o.buyer_name}`} · {fmtTime(o.created_at)}

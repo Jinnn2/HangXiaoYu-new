@@ -69,5 +69,13 @@ CREATE INDEX ex_trade_buy_order_idx ON hxy.ex_trade (buy_order_id);
 CREATE INDEX ex_trade_sell_order_idx ON hxy.ex_trade (sell_order_id);
 -- 按挂单查积分转移（冻结、退回）。
 CREATE INDEX point_transfer_ex_order_idx ON hxy.point_transfer (ex_order_id) WHERE ex_order_id IS NOT NULL;
+CREATE INDEX point_transfer_settlement_idx ON hxy.point_transfer (settlement_id) WHERE settlement_id IS NOT NULL;
+CREATE INDEX point_transfer_delivery_idx ON hxy.point_transfer (delivery_id) WHERE delivery_id IS NOT NULL;
+
+-- 期货：结算与交割按合约扫描有效持仓（部分索引，只含未平仓或未结算的持仓）
+CREATE INDEX ex_position_open_idx ON hxy.ex_position (contract_id, user_id) WHERE net_qty <> 0 OR cost_points <> 0;
+-- 保证金占用计算：卖方未结束交割订单的履约金
+CREATE INDEX ex_delivery_seller_idx ON hxy.ex_delivery (seller_id);
+CREATE INDEX ex_delivery_contract_idx ON hxy.ex_delivery (contract_id);
 
 COMMIT;

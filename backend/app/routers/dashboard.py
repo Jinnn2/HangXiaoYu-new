@@ -13,6 +13,8 @@ def my_dashboard(user=Depends(current_user)):
     uid = user["user_id"]
     return {
         "summary": fetch_one("SELECT * FROM hxy.v_user_account_summary WHERE user_id = %s", (uid,)),
+        # 总资产构成：可用、托管、拍卖冻结、现货挂单冻结、期货保证金、期货未结算盈亏
+        "assets": fetch_one("SELECT * FROM hxy.v_user_assets WHERE user_id = %s", (uid,)),
         "stats": fetch_one("SELECT * FROM hxy.user_trade_stats(%s)", (uid,)),
         "flow": fetch_all("SELECT * FROM hxy.user_daily_flow(%s, 30)", (uid,)),
         "todos": fetch_all(

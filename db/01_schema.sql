@@ -11,6 +11,7 @@
 --   transfer_event_type 转移事件类型  transfer_rule 记账规则（数据驱动的复式记账约束）
 --   auction 拍卖          auction_bid 拍卖出价
 --   ex_product 交易品种   ex_contract 合约   ex_order 挂单   ex_trade 成交   ex_settlement 结算价
+--   ex_position 期货持仓   ex_delivery 期货交割记录   ex_product_keyword 品种关键词
 
 BEGIN;
 
@@ -224,7 +225,7 @@ CREATE UNIQUE INDEX auction_bid_one_leader ON hxy.auction_bid (auction_id) WHERE
 
 -- ---------------------------------------------------------------- 交易所：品种、合约、挂单、成交、结算价
 -- 品种是一类标准化的校园物品（如"校运会门票"），合约是它的一个可交易标的：
--- 现货（SPOT，成交即生成实物订单）或期货（FUTURES，到期交割，第三阶段启用）。
+-- 现货（SPOT，成交即生成实物订单）或期货（FUTURES，保证金交易、盯市结算、到期实物交割）。
 CREATE TABLE hxy.ex_product (
     product_id         INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     code               VARCHAR(12)  NOT NULL,
@@ -246,6 +247,15 @@ CREATE TABLE hxy.ex_product (
     CONSTRAINT ex_product_margin_check CHECK (0 < maint_margin_pct AND maint_margin_pct < initial_margin_pct
                                               AND initial_margin_pct <= 100),
     CONSTRAINT ex_product_status_check CHECK (status IN ('ACTIVE', 'INACTIVE'))
+);
+
+-- 品种关键词：二手市场里同分类、标题含关键词的商品视为"同一类东西"，
+-- 用于在市场、拍卖与交易所之间互相给出参考价（视图 v_listing_ex_ref、v_ex_product_market）。
+CREATE TABLE hxy.ex_product_keyword (
+    product_id INTEGER     NOT NULL REFERENCES hxy.ex_product (product_id),
+    keyword    VARCHAR(20) NOT NULL,
+    PRIMARY KEY (product_id, keyword),
+    CONSTRAINT ex_product_keyword_length CHECK (char_length(btrim(keyword)) >= 2)
 );
 
 -- prev_settle_price：上一结算价（现货为上一周期收盘价），涨跌停以它为基准；
@@ -336,11 +346,57 @@ CREATE TABLE hxy.ex_settlement (
     CONSTRAINT ex_settlement_key UNIQUE (contract_id, settled_at)
 );
 
+-- 期货持仓（净持仓模型）：每人每合约一行，买为正、卖为负，不区分开平仓。
+--   cost_points  未结算成本：上次结算后 Σ(带符号成交量 × 成交价)，每次盯市结算后重置为 net_qty × 结算价。
+--                本周期盯市盈亏 = net_qty × 结算价 − cost_points；对同一合约全体持仓求和恒为 0（多空守恒）。
+--   avg_price    当前方向的开仓均价（展示浮动盈亏用）；opened_at 当前方向持仓的开仓时间（交割配对先后）。
+--   realized_pnl 累计已划转的盯市盈亏。
+-- 持仓是可由成交推出的冗余快照，由视图 v_ex_position_audit 校验。
+CREATE TABLE hxy.ex_position (
+    user_id      BIGINT        NOT NULL REFERENCES hxy.app_user (user_id),
+    contract_id  INTEGER       NOT NULL REFERENCES hxy.ex_contract (contract_id),
+    net_qty      INTEGER       NOT NULL DEFAULT 0,
+    cost_points  BIGINT        NOT NULL DEFAULT 0,
+    avg_price    NUMERIC(14, 2),
+    realized_pnl BIGINT        NOT NULL DEFAULT 0,
+    opened_at    TIMESTAMPTZ,
+    updated_at   TIMESTAMPTZ   NOT NULL DEFAULT clock_timestamp(),
+    PRIMARY KEY (user_id, contract_id),
+    CONSTRAINT ex_position_open_shape CHECK ((net_qty = 0) = (avg_price IS NULL) AND (net_qty = 0) = (opened_at IS NULL)),
+    CONSTRAINT ex_position_avg_check CHECK (avg_price > 0)
+);
+
+-- 期货交割记录：到期时多空按开仓先后配对，每一对生成一行。
+--   outcome = ORDER          买方付清交割款，生成一张 FUTURES_DELIVERY 订单（之后走交付、收货流程）；
+--   outcome = BUYER_DEFAULT  买方凑不足交割款，不交割，买方保证金罚没给卖方。
+--   bond_points 卖方履约金快照（= 交割款 × 初始保证金比例），订单结束前一直计入卖方保证金占用；
+--               订单因卖方超时未交付被取消时罚没给买方。
+CREATE TABLE hxy.ex_delivery (
+    delivery_id  BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    contract_id  INTEGER     NOT NULL REFERENCES hxy.ex_contract (contract_id),
+    buyer_id     BIGINT      NOT NULL REFERENCES hxy.app_user (user_id),
+    seller_id    BIGINT      NOT NULL REFERENCES hxy.app_user (user_id),
+    qty          INTEGER     NOT NULL,
+    price        BIGINT      NOT NULL,
+    bond_points  BIGINT      NOT NULL,
+    outcome      VARCHAR(16) NOT NULL,
+    order_id     BIGINT REFERENCES hxy.trade_order (order_id),
+    delivered_at TIMESTAMPTZ NOT NULL,
+    CONSTRAINT ex_delivery_qty_check CHECK (qty > 0),
+    CONSTRAINT ex_delivery_price_check CHECK (price > 0),
+    CONSTRAINT ex_delivery_bond_check CHECK (bond_points >= 0),
+    CONSTRAINT ex_delivery_parties_check CHECK (buyer_id <> seller_id),
+    CONSTRAINT ex_delivery_outcome_check CHECK (outcome IN ('ORDER', 'BUYER_DEFAULT')),
+    CONSTRAINT ex_delivery_order_shape CHECK ((outcome = 'ORDER') = (order_id IS NOT NULL)),
+    CONSTRAINT ex_delivery_order_key UNIQUE (order_id)
+);
+
 -- ---------------------------------------------------------------- 转移事件类型与记账规则
 -- 复式记账的"形状"由数据描述，而不是写死在触发器里：新增一种积分转移只需插入几行规则。
---   ref_kind     该类转移引用哪一种业务对象：NONE 不引用 / ORDER 订单 / BID 拍卖出价 / EX_ORDER 交易所挂单
+--   ref_kind     该类转移引用哪一种业务对象：NONE 不引用 / ORDER 订单 / BID 拍卖出价 / EX_ORDER 交易所挂单 /
+--                SETTLEMENT 期货结算 / DELIVERY 期货交割记录
 --   amount_rule  每条流水金额的要求：ANY 不限 / ORDER_PRICE 等于订单价格快照 / BID_AMOUNT 等于出价金额 /
---                EX_ORDER_HOLD 等于挂单数量 × 限价（买单冻结）
+--                EX_ORDER_HOLD 等于挂单数量 × 限价（买单冻结）/ ORDER_INFLOW 转入合计等于订单价格快照（多腿付款）
 --   order_origin 引用订单时，订单必须是哪种来源（为空则不限）：一口价订单只能 PAYMENT，拍卖订单只能 AUCTION_PAYMENT
 --   min_legs、max_legs  一次转移的流水条数范围（普通转账恰好 2 条；期货盯市结算可为多条）
 CREATE TABLE hxy.transfer_event_type (
@@ -351,14 +407,15 @@ CREATE TABLE hxy.transfer_event_type (
     min_legs     SMALLINT    NOT NULL DEFAULT 2,
     max_legs     SMALLINT    NOT NULL DEFAULT 2,
     description  VARCHAR(60) NOT NULL,
-    CONSTRAINT transfer_event_ref_kind_check CHECK (ref_kind IN ('NONE', 'ORDER', 'BID', 'EX_ORDER')),
-    CONSTRAINT transfer_event_amount_rule_check CHECK (amount_rule IN ('ANY', 'ORDER_PRICE', 'BID_AMOUNT', 'EX_ORDER_HOLD')),
+    CONSTRAINT transfer_event_ref_kind_check CHECK (ref_kind IN ('NONE', 'ORDER', 'BID', 'EX_ORDER', 'SETTLEMENT', 'DELIVERY')),
+    CONSTRAINT transfer_event_amount_rule_check CHECK (amount_rule IN ('ANY', 'ORDER_PRICE', 'BID_AMOUNT', 'EX_ORDER_HOLD', 'ORDER_INFLOW')),
     CONSTRAINT transfer_event_origin_shape CHECK (order_origin IS NULL OR ref_kind = 'ORDER'),
     CONSTRAINT transfer_event_legs_check CHECK (2 <= min_legs AND min_legs <= max_legs)
 );
 
 -- 每条规则：某类事件中，某类账户允许出现在哪个方向（-1 转出，+1 转入）；
--- party 进一步要求用户账户必须属于订单的买家、卖家，出价的出价人，或挂单的下单人（TRADER）。
+-- party 进一步要求用户账户必须属于订单的买家、卖家，出价的出价人，或挂单的下单人（TRADER）；
+-- SELF 要求同一转移里的用户类账户都属于同一个用户（可用积分 ⇄ 自己的保证金）。
 CREATE TABLE hxy.transfer_rule (
     event_type VARCHAR(24) NOT NULL REFERENCES hxy.transfer_event_type (event_type),
     owner_type VARCHAR(30) NOT NULL,
@@ -366,7 +423,7 @@ CREATE TABLE hxy.transfer_rule (
     party      VARCHAR(10) NOT NULL DEFAULT 'ANY',
     PRIMARY KEY (event_type, owner_type, direction),
     CONSTRAINT transfer_rule_direction_check CHECK (direction IN (-1, 1)),
-    CONSTRAINT transfer_rule_party_check CHECK (party IN ('ANY', 'BUYER', 'SELLER', 'BIDDER', 'TRADER')),
+    CONSTRAINT transfer_rule_party_check CHECK (party IN ('ANY', 'BUYER', 'SELLER', 'BIDDER', 'TRADER', 'SELF')),
     CONSTRAINT transfer_rule_party_shape CHECK (party = 'ANY' OR owner_type IN ('USER', 'USER_MARGIN'))
 );
 
@@ -380,7 +437,17 @@ INSERT INTO hxy.transfer_event_type (event_type, ref_kind, amount_rule, order_or
     ('AUCTION_PAYMENT', 'ORDER', 'ORDER_PRICE', 'AUCTION', '拍卖成交，冻结的出价转入订单托管'),
     ('SPOT_HOLD',       'EX_ORDER', 'EX_ORDER_HOLD', NULL, '现货买单挂单，冻结 数量 × 限价'),
     ('SPOT_RELEASE',    'EX_ORDER', 'ANY',           NULL, '现货买单撤单或成交价优于限价，冻结退回'),
-    ('SPOT_PAYMENT',    'ORDER',    'ORDER_PRICE',  'SPOT', '现货成交，冻结转入订单托管');
+    ('SPOT_PAYMENT',    'ORDER',    'ORDER_PRICE',  'SPOT', '现货成交，冻结转入订单托管'),
+    ('MARGIN_IN',       'NONE',     'ANY',          NULL,   '期货保证金：可用积分转入保证金'),
+    ('MARGIN_OUT',      'NONE',     'ANY',          NULL,   '期货保证金：超出占用的部分退回可用'),
+    ('INSURANCE_FUND',  'NONE',     'ANY',          NULL,   '发行账户向风险准备金注资'),
+    ('INSURANCE_COVER', 'SETTLEMENT', 'ANY',        NULL,   '穿仓：风险准备金补足亏损方保证金'),
+    ('DEFAULT_PENALTY', 'DELIVERY', 'ANY',          NULL,   '交割违约：违约方保证金罚没给守约方');
+
+-- 多腿事件：盯市结算每个有盈亏的持仓一条流水；交割付款可由保证金与可用积分共同凑足。
+INSERT INTO hxy.transfer_event_type (event_type, ref_kind, amount_rule, order_origin, min_legs, max_legs, description) VALUES
+    ('VARIATION',        'SETTLEMENT', 'ANY',          NULL,               2, 10000, '期货盯市结算：亏损方保证金划给盈利方，合计为 0'),
+    ('DELIVERY_PAYMENT', 'ORDER',      'ORDER_INFLOW', 'FUTURES_DELIVERY', 2, 3,     '期货交割：买方保证金与可用积分付交割款进入托管');
 
 INSERT INTO hxy.transfer_rule (event_type, owner_type, direction, party) VALUES
     ('GRANT',           'PLATFORM_ISSUER',       -1, 'ANY'),
@@ -402,10 +469,25 @@ INSERT INTO hxy.transfer_rule (event_type, owner_type, direction, party) VALUES
     ('SPOT_RELEASE',    'PLATFORM_EXCHANGE_HOLD',-1, 'ANY'),
     ('SPOT_RELEASE',    'USER',                   1, 'TRADER'),
     ('SPOT_PAYMENT',    'PLATFORM_EXCHANGE_HOLD',-1, 'ANY'),
-    ('SPOT_PAYMENT',    'PLATFORM_ESCROW',        1, 'ANY');
+    ('SPOT_PAYMENT',    'PLATFORM_ESCROW',        1, 'ANY'),
+    ('MARGIN_IN',       'USER',                  -1, 'SELF'),
+    ('MARGIN_IN',       'USER_MARGIN',            1, 'SELF'),
+    ('MARGIN_OUT',      'USER_MARGIN',           -1, 'SELF'),
+    ('MARGIN_OUT',      'USER',                   1, 'SELF'),
+    ('INSURANCE_FUND',  'PLATFORM_ISSUER',       -1, 'ANY'),
+    ('INSURANCE_FUND',  'PLATFORM_INSURANCE',     1, 'ANY'),
+    ('INSURANCE_COVER', 'PLATFORM_INSURANCE',    -1, 'ANY'),
+    ('INSURANCE_COVER', 'USER_MARGIN',            1, 'ANY'),
+    ('VARIATION',       'USER_MARGIN',           -1, 'ANY'),
+    ('VARIATION',       'USER_MARGIN',            1, 'ANY'),
+    ('DELIVERY_PAYMENT','USER_MARGIN',           -1, 'BUYER'),
+    ('DELIVERY_PAYMENT','USER',                  -1, 'BUYER'),
+    ('DELIVERY_PAYMENT','PLATFORM_ESCROW',        1, 'ANY'),
+    ('DEFAULT_PENALTY', 'USER_MARGIN',           -1, 'ANY'),
+    ('DEFAULT_PENALTY', 'USER',                   1, 'ANY');
 
 -- ---------------------------------------------------------------- 积分转移（一次转账事件）
--- 业务引用采用"排他弧"：每个转移至多引用一个业务对象（订单、拍卖出价或交易所挂单；期货阶段增加结算列），
+-- 业务引用采用"排他弧"：每个转移至多引用一个业务对象（订单、拍卖出价、交易所挂单、期货结算或交割记录），
 -- 应引用哪一种由事件类型的 ref_kind 决定，由触发器 transfer_ref_shape 校验。
 CREATE TABLE hxy.point_transfer (
     transfer_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -414,11 +496,19 @@ CREATE TABLE hxy.point_transfer (
     order_id    BIGINT REFERENCES hxy.trade_order (order_id),
     bid_id      BIGINT REFERENCES hxy.auction_bid (bid_id),
     ex_order_id BIGINT REFERENCES hxy.ex_order (ex_order_id),
-    CONSTRAINT point_transfer_one_ref CHECK (num_nonnulls(order_id, bid_id, ex_order_id) <= 1),
+    settlement_id BIGINT REFERENCES hxy.ex_settlement (settlement_id),
+    delivery_id BIGINT REFERENCES hxy.ex_delivery (delivery_id),
+    CONSTRAINT point_transfer_one_ref CHECK (num_nonnulls(order_id, bid_id, ex_order_id, settlement_id, delivery_id) <= 1),
     CONSTRAINT point_transfer_order_event_key UNIQUE (order_id, event_type),
     -- 同一出价至多冻结一次、退回一次
     CONSTRAINT point_transfer_bid_event_key UNIQUE (bid_id, event_type)
 );
+
+-- 每次结算至多一笔盯市划转；每条交割记录至多罚没一次。
+CREATE UNIQUE INDEX point_transfer_one_variation_per_settlement
+    ON hxy.point_transfer (settlement_id) WHERE event_type = 'VARIATION';
+CREATE UNIQUE INDEX point_transfer_one_penalty_per_delivery
+    ON hxy.point_transfer (delivery_id) WHERE event_type = 'DEFAULT_PENALTY';
 
 -- 每张现货买单只冻结一次（退回可以多次：每次成交价格改善一次、撤单一次）。
 CREATE UNIQUE INDEX point_transfer_one_hold_per_ex_order ON hxy.point_transfer (ex_order_id) WHERE event_type = 'SPOT_HOLD';

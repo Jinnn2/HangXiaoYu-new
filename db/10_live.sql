@@ -73,4 +73,17 @@ CREATE TRIGGER ex_contract_live
 AFTER UPDATE ON hxy.ex_contract
 FOR EACH ROW EXECUTE FUNCTION hxy.trg_live_notify();
 
+-- 期货：持仓变化、结算价、交割
+CREATE TRIGGER ex_position_live
+AFTER INSERT OR UPDATE ON hxy.ex_position
+FOR EACH ROW EXECUTE FUNCTION hxy.trg_live_notify();
+
+CREATE TRIGGER ex_settlement_live
+AFTER INSERT ON hxy.ex_settlement
+FOR EACH ROW EXECUTE FUNCTION hxy.trg_live_notify();
+
+CREATE TRIGGER ex_delivery_live
+AFTER INSERT ON hxy.ex_delivery
+FOR EACH ROW EXECUTE FUNCTION hxy.trg_live_notify();
+
 COMMIT;

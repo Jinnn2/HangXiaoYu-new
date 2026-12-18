@@ -66,6 +66,14 @@ export interface Listing {
   seller_reputation: number;
   favorite_count: number;
   last_canceled_at?: string | null;
+  exchange_ref?: ExchangeRef | null;
+}
+
+// 市场 ⇄ 交易所的"桥"：同类东西在交易所的价格
+export interface ExchangeRef {
+  product_code: string; product_name: string;
+  spot_symbol: string | null; spot_price: number | null;
+  futures_symbol: string | null; futures_price: number | null;
 }
 
 export interface ListingDetail extends Listing {
@@ -98,7 +106,7 @@ export interface Order {
   cancel_reason: string | null;
   open_review_id: number | null;
   open_review_reason: string | null;
-  origin: "MARKET" | "AUCTION" | "SPOT" | "FUTURES";
+  origin: "MARKET" | "AUCTION" | "SPOT" | "FUTURES_DELIVERY";
   server_time: string;
 }
 
@@ -112,7 +120,8 @@ export interface LedgerRow {
   ledger_id: number;
   transfer_id: number;
   order_id: number | null;
-  event_type: "GRANT" | "PAYMENT" | "SETTLEMENT" | "REFUND" | "BID_HOLD" | "BID_RELEASE" | "AUCTION_PAYMENT" | "SPOT_HOLD" | "SPOT_RELEASE" | "SPOT_PAYMENT";
+  event_type: "GRANT" | "PAYMENT" | "SETTLEMENT" | "REFUND" | "BID_HOLD" | "BID_RELEASE" | "AUCTION_PAYMENT" | "SPOT_HOLD" | "SPOT_RELEASE" | "SPOT_PAYMENT"
+    | "MARGIN_IN" | "MARGIN_OUT" | "VARIATION" | "INSURANCE_FUND" | "INSURANCE_COVER" | "DELIVERY_PAYMENT" | "DEFAULT_PENALTY";
   auction_id: number | null;
   occurred_at: string;
   delta_points: number;
@@ -224,7 +233,13 @@ export interface AuctionBid {
   status: "LEADING" | "OUTBID" | "WON" | "RELEASED";
 }
 
+export interface UserAssets {
+  available_points: number; escrow_points: number; auction_hold_points: number; spot_hold_points: number;
+  margin_points: number; unsettled_pnl: number; total_points: number;
+}
+
 export interface AuctionDetail extends Auction {
+  exchange_ref?: ExchangeRef | null;
   bids: AuctionBid[];
   server_time: string;
   is_seller: boolean;
@@ -270,6 +285,11 @@ export interface ExContract {
   trades_24h: number;
   best_bid: number | null;
   best_ask: number | null;
+  delivery_at: string | null;
+  last_trade_at: string | null;
+  initial_margin_pct: number;
+  maint_margin_pct: number;
+  open_interest: number;
   spark: number[];
 }
 
@@ -287,8 +307,47 @@ export interface ExOrder {
   filled_qty: number;
   remaining_qty: number;
   status: "NEW" | "PARTIAL" | "FILLED" | "CANCELED";
+  source: "USER" | "BOT" | "LIQUIDATION";
   created_at: string;
   avg_fill_price: string | null;
+}
+
+export interface ExPosition {
+  contract_id: number;
+  symbol: string;
+  product_name: string;
+  contract_status: ExContract["status"];
+  delivery_at: string;
+  net_qty: number;
+  avg_price: string | null;
+  last_price: number;
+  prev_settle_price: number;
+  float_pnl: string | null;
+  unsettled_pnl: number;
+  realized_pnl: number;
+  position_margin: number;
+  maint_margin: number;
+  opened_at: string | null;
+}
+
+export interface ExMargin {
+  margin_points: number;
+  need_points: number;
+  maint_points: number;
+  equity_points: number;
+  unsettled_pnl: number;
+  risk_pct: string | null;
+}
+
+export interface SettlementFlow {
+  settlement_id: number;
+  price: number;
+  settled_at: string;
+  gain_points: number;
+  loss_points: number;
+  net_points: number;
+  legs: number;
+  insurance_cover_points: number;
 }
 
 export interface ExPlaced extends ExOrder {
@@ -302,6 +361,10 @@ export interface ExContractDetail extends ExContract {
   server_time: string;
   my_orders: ExOrder[];
   my_spendable_points: number | null;
+  settlement_flows: SettlementFlow[];
+  market_ref: { on_sale_count: number; min_price: number; cheapest_listing_id: number } | null;
+  my_position: ExPosition | null;
+  my_margin: ExMargin | null;
 }
 
 export interface Candle { bucket: string; open: number; high: number; low: number; close: number; volume: number }

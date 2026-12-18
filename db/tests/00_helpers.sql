@@ -103,3 +103,14 @@ END $$;
 
 INSERT INTO hxy.category (name) VALUES ('测试分类A'), ('测试分类B');
 SELECT hxy.register_user('admin', '管理员', 'secret123', 0, 'ADMIN');
+
+-- 期货：保证金账户余额、某合约的净持仓。
+CREATE FUNCTION hxy_test.margin(p_user BIGINT) RETURNS BIGINT
+LANGUAGE sql AS $$
+    SELECT COALESCE((SELECT balance_points FROM hxy.point_account WHERE user_id = p_user AND owner_type = 'USER_MARGIN'), 0);
+$$;
+
+CREATE FUNCTION hxy_test.net(p_user BIGINT, p_contract INTEGER) RETURNS INTEGER
+LANGUAGE sql AS $$
+    SELECT COALESCE((SELECT net_qty FROM hxy.ex_position WHERE user_id = p_user AND contract_id = p_contract), 0);
+$$;

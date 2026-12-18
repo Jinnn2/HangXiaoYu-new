@@ -654,6 +654,10 @@ BEGIN
          WHERE order_id = v_order_id;
         UPDATE hxy.listing SET status = 'RELIST_BUFFER'
          WHERE listing_id = v_order.listing_id;
+        -- 期货交割订单因卖方超时未交付被取消：卖方履约金罚没给买方
+        IF v_order.origin = 'FUTURES_DELIVERY' AND p_verified_delivery_late THEN
+            PERFORM hxy.ex_delivery_seller_default(v_order_id);
+        END IF;
     ELSE
         IF v_review.previous_status = 'PENDING_RECEIPT' THEN
             UPDATE hxy.trade_order
@@ -684,14 +688,18 @@ CREATE OR REPLACE FUNCTION hxy.run_scheduled_tasks(
     OUT late_reviews INTEGER,
     OUT relisted INTEGER,
     OUT closed_auctions INTEGER,
-    OUT ex_settled INTEGER
+    OUT ex_settled INTEGER,
+    OUT ex_delivered INTEGER,
+    OUT margin_released INTEGER
 )
 LANGUAGE plpgsql AS $$
 BEGIN
     closed_auctions := hxy.close_due_auctions();
     ex_settled := hxy.ex_roll_settlements();
+    ex_delivered := hxy.ex_expire_and_deliver();
     expired_orders := hxy.expire_unpaid_orders();
     auto_completed := hxy.complete_due_orders();
     late_reviews   := hxy.open_late_delivery_reviews();
     relisted       := hxy.release_relist_buffers();
+    margin_released := hxy.ex_sweep_margin();
 END $$;

@@ -1,4 +1,4 @@
--- 航小鱼：交易所（第二阶段：现货）存储过程与视图
+-- 航小鱼：交易所（现货与期货共用的撮合引擎）存储过程与视图；期货特有的保证金、盯市、交割见 13_futures.sql
 --
 -- 撮合规则：价格优先、时间优先；成交价取被动方（maker）挂单价；同一用户的买卖单不互相成交（撤掉被动方的旧单）。
 -- 并发控制：同一合约的下单、撤单用事务级咨询锁 pg_advisory_xact_lock(7101, 合约编号) 串行化，
@@ -10,6 +10,7 @@
 --   撤单       交易所冻结 → 用户   剩余数量 × 限价         SPOT_RELEASE
 --   卖单不冻结积分（设计决策 D9）：卖方违约走已有的"交付超时 → 核实 → 退款 + 信誉 −10"。
 -- 每笔现货成交生成一件"现货商品"和一张已付款的订单（origin = 'SPOT'），之后与一口价订单相同地交付、收货、结算。
+-- 期货成交只改变双方持仓（ex_position），积分以保证金形式占用（MARGIN_IN / MARGIN_OUT），到期才交割实物。
 
 CREATE OR REPLACE FUNCTION hxy.ex_lock_class() RETURNS INTEGER
 LANGUAGE sql IMMUTABLE AS $$ SELECT 7101 $$;
@@ -29,7 +30,8 @@ $$;
 -- =====================================================================
 CREATE OR REPLACE FUNCTION hxy.ex_create_product(
     p_admin_id BIGINT, p_code TEXT, p_name TEXT, p_category_id INTEGER, p_unit_desc TEXT,
-    p_condition SMALLINT DEFAULT 4, p_description TEXT DEFAULT '', p_tick BIGINT DEFAULT 1, p_limit_pct SMALLINT DEFAULT 10
+    p_condition SMALLINT DEFAULT 4, p_description TEXT DEFAULT '', p_tick BIGINT DEFAULT 1, p_limit_pct SMALLINT DEFAULT 10,
+    p_keywords TEXT[] DEFAULT '{}'
 ) RETURNS INTEGER
 LANGUAGE plpgsql AS $$
 DECLARE
@@ -40,6 +42,8 @@ BEGIN
     VALUES (upper(btrim(p_code)), btrim(p_name), p_category_id, btrim(p_unit_desc), p_condition,
             COALESCE(p_description, ''), p_tick, p_limit_pct)
     RETURNING product_id INTO v_id;
+    INSERT INTO hxy.ex_product_keyword (product_id, keyword)
+    SELECT DISTINCT v_id, btrim(k) FROM unnest(COALESCE(p_keywords, '{}')) AS k;
     RETURN v_id;
 END $$;
 
@@ -100,6 +104,8 @@ BEGIN
         PERFORM account_id FROM hxy.point_account WHERE account_id IN (v_user, v_hold) ORDER BY account_id FOR UPDATE;
         PERFORM hxy.post_transfer('SPOT_RELEASE', v_hold, v_user, (o.qty - o.filled_qty)::BIGINT * o.price,
                                   p_ex_order_id => p_ex_order_id);
+    ELSIF v_kind = 'FUTURES' THEN  -- 期货撤单后挂单保证金不再占用，超出部分退回可用
+        PERFORM hxy.ex_margin_sync(o.user_id, 'RELEASE');
     END IF;
 END $$;
 
@@ -215,6 +221,7 @@ DECLARE
     v_user     BIGINT;
     v_hold     BIGINT := hxy.account_of('PLATFORM_EXCHANGE_HOLD');
     v_balance  BIGINT;
+    v_need_before BIGINT;
 BEGIN
     IF p_side IS NULL OR p_side NOT IN ('BUY', 'SELL') THEN RAISE EXCEPTION '方向只能是 BUY 或 SELL'; END IF;
     IF p_type IS NULL OR p_type NOT IN ('LIMIT', 'MARKET') THEN RAISE EXCEPTION '委托类型只能是 LIMIT 或 MARKET'; END IF;
@@ -224,9 +231,13 @@ BEGIN
     PERFORM pg_advisory_xact_lock(hxy.ex_lock_class(), p_contract_id);
     SELECT * INTO c FROM hxy.ex_contract WHERE contract_id = p_contract_id;
     IF NOT FOUND THEN RAISE EXCEPTION '合约 % 不存在', p_contract_id; END IF;
-    IF c.kind <> 'SPOT' THEN RAISE EXCEPTION '期货交易将在下一阶段开放'; END IF;
     IF c.status <> 'TRADING' THEN RAISE EXCEPTION '合约 % 当前不可交易', c.symbol; END IF;
-    PERFORM hxy.assert_active_user(p_user_id);
+    IF c.kind = 'FUTURES' AND clock_timestamp() >= c.last_trade_at THEN
+        RAISE EXCEPTION '合约 % 已过最后交易时间', c.symbol;
+    END IF;
+    IF p_source <> 'LIQUIDATION' THEN  -- 强平单由系统代被封禁或保证金不足的用户下达
+        PERFORM hxy.assert_active_user(p_user_id);
+    END IF;
 
     -- 2. 价格：限价须在涨跌停内且是最小变动价位的整数倍；市价单以涨停 / 跌停价为保护价
     band := hxy.ex_price_band(p_contract_id);
@@ -242,12 +253,21 @@ BEGIN
         v_price := CASE p_side WHEN 'BUY' THEN band.limit_up ELSE band.limit_down END;
     END IF;
 
+    IF c.kind = 'FUTURES' THEN
+        v_need_before := hxy.ex_margin_need(p_user_id);
+    END IF;
+
     INSERT INTO hxy.ex_order (contract_id, user_id, side, order_type, price, qty, source)
     VALUES (p_contract_id, p_user_id, p_side, p_type, v_price, p_qty, p_source)
     RETURNING ex_order_id INTO v_id;
 
-    -- 3. 买单冻结 数量 × 限价
-    IF p_side = 'BUY' THEN
+    -- 3. 现货买单冻结 数量 × 限价；期货按"全部挂单成交后的最坏持仓"计算保证金，
+    --    占用增加时须先补足（可用积分不足则拒绝），减仓单不需要追加保证金
+    IF c.kind = 'FUTURES' THEN
+        IF hxy.ex_margin_need(p_user_id) > v_need_before THEN
+            PERFORM hxy.ex_margin_sync(p_user_id, 'REQUIRE');
+        END IF;
+    ELSIF p_side = 'BUY' THEN
         v_user := hxy.account_of('USER', p_user_id);
         PERFORM account_id FROM hxy.point_account WHERE account_id IN (v_user, v_hold) ORDER BY account_id FOR UPDATE;
         SELECT balance_points INTO v_balance FROM hxy.point_account WHERE account_id = v_user;
@@ -276,7 +296,13 @@ BEGIN
             CONTINUE;
         END IF;
         v_fill := LEAST(v_left, m.qty - m.filled_qty);
-        IF p_side = 'BUY' THEN
+        IF c.kind = 'FUTURES' THEN
+            IF p_side = 'BUY' THEN
+                PERFORM hxy.ex_futures_fill(v_id, m.ex_order_id, m.price, v_fill, 'BUY');
+            ELSE
+                PERFORM hxy.ex_futures_fill(m.ex_order_id, v_id, m.price, v_fill, 'SELL');
+            END IF;
+        ELSIF p_side = 'BUY' THEN
             PERFORM hxy.ex_spot_fill(v_id, m.ex_order_id, m.price, v_fill, 'BUY');
         ELSE
             PERFORM hxy.ex_spot_fill(m.ex_order_id, v_id, m.price, v_fill, 'SELL');
@@ -287,12 +313,16 @@ BEGIN
     -- 5. 市价单（IOC）未成交部分立即撤销；限价单剩余部分留在盘口
     IF v_left > 0 AND p_type = 'MARKET' THEN
         PERFORM hxy.ex_cancel_locked(v_id);
+    ELSIF c.kind = 'FUTURES' THEN  -- 减仓成交后占用下降，超出部分退回可用
+        PERFORM hxy.ex_margin_sync(p_user_id, 'RELEASE');
     END IF;
     RETURN v_id;
 END $$;
 
 -- =====================================================================
--- 结算周期滚动（定时任务）：记录收盘价，作为下一周期涨跌停的基准
+-- 结算周期滚动（定时任务）：记录结算价，作为下一周期涨跌停的基准
+--   现货：结算价 = 周期内最后一笔成交价（收盘价）
+--   期货：结算价 = 周期内成交量加权均价（无成交沿用上次），随后按结算价盯市划转、追加保证金、强平
 -- =====================================================================
 CREATE OR REPLACE FUNCTION hxy.ex_roll_settlements(p_limit INTEGER DEFAULT 100) RETURNS INTEGER
 LANGUAGE plpgsql AS $$
@@ -303,27 +333,38 @@ DECLARE
     v_vol   INTEGER;
     v_count INTEGER := 0;
     v_now   TIMESTAMPTZ := clock_timestamp();
+    v_sid   BIGINT;
 BEGIN
     FOR c IN SELECT * FROM hxy.ex_contract
-              WHERE kind = 'SPOT' AND status = 'TRADING' AND next_settle_at <= v_now
+              WHERE status IN ('TRADING', 'HALTED') AND next_settle_at <= v_now
+                AND (kind = 'SPOT' OR next_settle_at <= last_trade_at)
               ORDER BY contract_id FOR UPDATE SKIP LOCKED LIMIT p_limit
     LOOP
         PERFORM pg_advisory_xact_lock(hxy.ex_lock_class(), c.contract_id);
         v_next := c.next_settle_at;
         v_price := c.prev_settle_price;
-        WHILE v_next <= v_now LOOP
+        -- 停机期间错过的周期逐个补记（期货盈亏可以只按最终结算价划转一次：各周期的差价逐项相消）
+        WHILE v_next <= v_now AND (c.kind = 'SPOT' OR v_next <= c.last_trade_at) LOOP
             SELECT COALESCE(SUM(qty), 0) INTO v_vol FROM hxy.ex_trade
              WHERE contract_id = c.contract_id AND executed_at >= v_next - c.settle_interval AND executed_at < v_next;
-            SELECT COALESCE((SELECT price FROM hxy.ex_trade
-                              WHERE contract_id = c.contract_id AND executed_at < v_next
-                              ORDER BY executed_at DESC, ex_trade_id DESC LIMIT 1), v_price)
-              INTO v_price;
+            IF c.kind = 'SPOT' THEN
+                SELECT COALESCE((SELECT price FROM hxy.ex_trade
+                                  WHERE contract_id = c.contract_id AND executed_at < v_next
+                                  ORDER BY executed_at DESC, ex_trade_id DESC LIMIT 1), v_price)
+                  INTO v_price;
+            ELSE
+                v_price := hxy.ex_vwap(c.contract_id, v_next - c.settle_interval, v_next, v_price);
+            END IF;
             INSERT INTO hxy.ex_settlement (contract_id, price, volume, settled_at)
-            VALUES (c.contract_id, v_price, v_vol, v_next);
+            VALUES (c.contract_id, v_price, v_vol, v_next)
+            RETURNING settlement_id INTO v_sid;
             v_next := v_next + c.settle_interval;
         END LOOP;
         UPDATE hxy.ex_contract SET prev_settle_price = v_price, next_settle_at = v_next
          WHERE contract_id = c.contract_id;
+        IF c.kind = 'FUTURES' THEN
+            PERFORM hxy.ex_settle_futures(c.contract_id, v_sid, TRUE);
+        END IF;
         v_count := v_count + 1;
     END LOOP;
     RETURN v_count;
@@ -333,12 +374,14 @@ END $$;
 -- 视图与查询函数
 -- =====================================================================
 
--- 合约行情：最新价、涨跌（相对上一结算价）、24 小时高低量额、买一卖一。
+-- 合约行情：最新价、涨跌（相对上一结算价）、24 小时高低量额、买一卖一；期货另有持仓量（多头持仓合计）与保证金比例。
 CREATE OR REPLACE VIEW hxy.v_ex_ticker AS
 SELECT c.contract_id, c.symbol, c.kind, c.status, c.delivery_at, c.last_trade_at,
        c.prev_settle_price, c.next_settle_at, c.settle_interval,
        p.product_id, p.code AS product_code, p.name AS product_name, p.unit_desc, p.tick_size, p.limit_pct,
-       p.category_id, cat.name AS category_name, p.description,
+       p.category_id, cat.name AS category_name, p.description, p.initial_margin_pct, p.maint_margin_pct,
+       (SELECT COALESCE(SUM(net_qty), 0) FROM hxy.ex_position x WHERE x.contract_id = c.contract_id AND x.net_qty > 0)
+           AS open_interest,
        band.limit_down, band.limit_up,
        COALESCE(last.price, c.prev_settle_price) AS last_price,
        last.executed_at AS last_trade_time,
@@ -409,3 +452,34 @@ LANGUAGE sql STABLE AS $$
          LIMIT p_limit
     ) x ORDER BY bucket;
 $$;
+
+-- =====================================================================
+-- 市场 ⇄ 交易所的"桥"：同一类东西在另一个模块的价格
+-- =====================================================================
+
+-- 每件商品匹配到的交易所品种（同分类且标题含品种关键词；多个命中取关键词最长者），
+-- 附该品种现货的最新价与最近交割的期货合约最新价。
+CREATE OR REPLACE VIEW hxy.v_listing_ex_ref AS
+SELECT DISTINCT ON (l.listing_id)
+       l.listing_id, p.product_id, p.code AS product_code, p.name AS product_name,
+       s.symbol AS spot_symbol, s.last_price AS spot_price,
+       f.symbol AS futures_symbol, f.last_price AS futures_price, f.delivery_at AS futures_delivery_at
+  FROM hxy.listing l
+  JOIN hxy.ex_product p ON p.category_id = l.category_id AND p.status = 'ACTIVE'
+  JOIN hxy.ex_product_keyword k ON k.product_id = p.product_id AND strpos(l.title, k.keyword) > 0
+  LEFT JOIN hxy.v_ex_ticker s ON s.product_id = p.product_id AND s.kind = 'SPOT'
+  LEFT JOIN LATERAL (SELECT t.symbol, t.last_price, t.delivery_at FROM hxy.v_ex_ticker t
+                      WHERE t.product_id = p.product_id AND t.kind = 'FUTURES' AND t.status = 'TRADING'
+                      ORDER BY t.delivery_at LIMIT 1) f ON TRUE
+ ORDER BY l.listing_id, char_length(k.keyword) DESC, p.product_id;
+
+-- 每个品种在二手市场的在售情况：件数、最低价、最低价那件商品。
+CREATE OR REPLACE VIEW hxy.v_ex_product_market AS
+SELECT r.product_id, COUNT(*)::INTEGER AS on_sale_count,
+       MIN(l.current_price_points) AS min_price,
+       (array_agg(l.listing_id ORDER BY l.current_price_points, l.listing_id))[1] AS cheapest_listing_id
+  FROM hxy.v_listing_ex_ref r
+  JOIN hxy.listing l ON l.listing_id = r.listing_id
+ WHERE l.status = 'ON_SALE'
+ GROUP BY r.product_id;
+

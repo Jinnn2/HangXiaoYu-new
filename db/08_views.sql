@@ -145,14 +145,24 @@ WITH obligation (owner_type, obligation_points, rule) AS (
              WHERE c.kind = 'SPOT' AND o.side = 'BUY' AND o.status IN ('NEW', 'PARTIAL')),
            '未成交现货买单的 剩余数量 × 限价 之和'
     UNION ALL
-    SELECT 'PLATFORM_INSURANCE', 0::BIGINT, '风险准备金注资减去穿仓补偿（期货模块接入）'
+    SELECT 'PLATFORM_INSURANCE',
+           (SELECT COALESCE(SUM(b.delta_points), 0)
+              FROM hxy.balance_ledger b
+              JOIN hxy.point_transfer t ON t.transfer_id = b.transfer_id
+              JOIN hxy.point_account a ON a.account_id = b.account_id
+             WHERE t.event_type = 'INSURANCE_FUND' AND a.owner_type = 'PLATFORM_INSURANCE')
+         - (SELECT COALESCE(SUM(b.delta_points), 0)
+              FROM hxy.balance_ledger b
+              JOIN hxy.point_transfer t ON t.transfer_id = b.transfer_id
+             WHERE t.event_type = 'INSURANCE_COVER' AND b.delta_points > 0),
+           '风险准备金注资总额减去穿仓补偿总额'
     UNION ALL
     SELECT 'PLATFORM_ISSUER',
            -(SELECT COALESCE(SUM(b.delta_points), 0)
                FROM hxy.balance_ledger b
                JOIN hxy.point_transfer t ON t.transfer_id = b.transfer_id
-              WHERE t.event_type = 'GRANT' AND b.delta_points > 0),
-           '负的已发放积分总额'
+              WHERE t.event_type IN ('GRANT', 'INSURANCE_FUND') AND b.delta_points > 0),
+           '负的已发放积分总额（发给用户与注入风险准备金）'
 )
 SELECT a.account_id, a.owner_type, a.balance_points, o.obligation_points,
        a.balance_points - o.obligation_points AS diff_points, o.rule

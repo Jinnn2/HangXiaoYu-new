@@ -4,6 +4,7 @@ import { ChevronLeft, Clock, Gavel, Heart, Lock, Pencil, ShieldCheck, ShoppingBa
 import { del, get, post, put, type ListingDetail, type OrderDetail } from "../api";
 import { useAuth } from "../auth";
 import { CreateAuctionModal } from "../auction";
+import { ExchangeBridge, TxLens } from "../bridge";
 import { CONDITION_LABEL, Cover, ListingStatusBadge, Modal, PageLoading, Points, fmtTime, timeAgo, useAction } from "../ui";
 
 function PriceChart({ history }: { history: ListingDetail["price_history"] }) {
@@ -44,6 +45,9 @@ export default function ListingDetailPage() {
   const [error, setError] = useState("");
   const [confirm, setConfirm] = useState(false);
   const [auctionOpen, setAuctionOpen] = useState(false);
+  // 打开下单确认框时，数据库透视条依次高亮将要执行的步骤
+  const [lensPulse, setLensPulse] = useState(0);
+  useEffect(() => { if (confirm) setLensPulse((k) => k + 1); }, [confirm]);
   const { busy, run } = useAction();
 
   const load = useCallback(() => get<ListingDetail>(`/listings/${id}`).then(setItem).catch((e) => setError(e.message)), [id]);
@@ -134,6 +138,7 @@ export default function ListingDetailPage() {
                 付款后积分由平台托管，确认收货（或交付 24 小时后自动完成）才转给卖家。
               </p>
             </div>
+            {item.exchange_ref && <div className="mt-5"><ExchangeBridge r={item.exchange_ref} compare={item.current_price_points} /></div>}
           </div>
 
           <Link to={`/users/${item.seller_id}`} className="card flex items-center gap-4 p-5 transition hover:shadow-lift">
@@ -146,6 +151,15 @@ export default function ListingDetailPage() {
               </div>
             </div>
           </Link>
+
+          <div className="card p-4">
+            <TxLens title={confirm ? "确认下单时依次执行" : "下单 → 付款"} fn="place_order → pay_order" pulse={lensPulse} steps={[
+              "SELECT … FROM listing FOR UPDATE —— 行锁，两人同时下单只有一人成功",
+              "INSERT trade_order（价格快照、5 分钟付款期限）；商品 → 已预留",
+              `PAYMENT：买家 −${item.current_price_points}、托管 +${item.current_price_points}（复式记账，合计为 0）`,
+              "COMMIT：记账检查通过 → NOTIFY hxy_live，卖家与看板实时刷新",
+            ]} />
+          </div>
 
           <Link to={`/valuation?category=${item.category_id}&condition=${item.condition_level}${item.original_price_points ? `&original=${item.original_price_points}` : ""}&name=${encodeURIComponent(item.title)}`} className="card flex items-center gap-3 p-4 text-sm text-slate-600 transition hover:shadow-lift">
             <Tag className="size-4 text-brand-500" />这个价格合理吗？用智能估价对比一下

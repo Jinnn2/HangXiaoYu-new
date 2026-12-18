@@ -5,6 +5,7 @@ from typing import Literal, Optional
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
+from .exchange import ex_refs
 from ..db import BusinessError, execute, fetch_all, fetch_one, fetch_value
 from ..deps import current_user, optional_user
 
@@ -78,8 +79,10 @@ def search_listings(
         "sort": sort, "limit": page_size, "offset": (page - 1) * page_size,
     })
     total = rows[0]["total"] if rows else 0
+    refs = ex_refs([r["listing_id"] for r in rows])
     for r in rows:
         r.pop("total")
+        r["exchange_ref"] = refs.get(r["listing_id"])
     return {"items": rows, "total": total, "page": page, "page_size": page_size}
 
 
@@ -93,6 +96,7 @@ def listing_detail(listing_id: int, user=Depends(optional_user)):
         "WHERE listing_id = %s ORDER BY changed_at, history_id",
         (listing_id,),
     )
+    item["exchange_ref"] = ex_refs([listing_id]).get(listing_id)
     item["is_favorite"] = False
     item["my_active_order_id"] = None
     item["active_auction_id"] = fetch_value(

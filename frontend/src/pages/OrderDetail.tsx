@@ -88,7 +88,7 @@ export default function OrderDetailPage() {
             <Cover title={o.listing_title} category={o.category_name} imageUrl={o.image_url} className="size-24 shrink-0 rounded-xl" small />
             <div className="min-w-0">
               <p className="font-semibold text-slate-800 hover:text-brand-700">{o.listing_title}</p>
-              <div className="mt-1 flex flex-wrap gap-1.5"><OrderStatusBadge status={o.status} />{o.origin === "AUCTION" && <span className="chip bg-orange-50 text-orange-700 ring-1 ring-inset ring-orange-600/20">拍卖成交</span>}{o.origin === "SPOT" && <span className="chip bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-600/20">交易所现货</span>}</div>
+              <div className="mt-1 flex flex-wrap gap-1.5"><OrderStatusBadge status={o.status} />{o.origin === "AUCTION" && <span className="chip bg-orange-50 text-orange-700 ring-1 ring-inset ring-orange-600/20">拍卖成交</span>}{o.origin === "SPOT" && <span className="chip bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-600/20">交易所现货</span>}{o.origin === "FUTURES_DELIVERY" && <span className="chip bg-violet-50 text-violet-700 ring-1 ring-inset ring-violet-600/20">期货交割</span>}</div>
               <div className="mt-2"><Points value={o.price_snapshot_points} /></div>
             </div>
           </Link>

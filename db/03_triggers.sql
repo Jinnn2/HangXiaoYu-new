@@ -139,10 +139,12 @@ BEGIN
         RETURN NEW;  -- 未知事件类型交给外键约束报错
     END IF;
     -- 至多一个引用非空由 CHECK point_transfer_one_ref 保证，这里只需检查"该有的那一个"在不在
-    IF (v_kind = 'NONE' AND num_nonnulls(NEW.order_id, NEW.bid_id, NEW.ex_order_id) <> 0)
+    IF (v_kind = 'NONE' AND num_nonnulls(NEW.order_id, NEW.bid_id, NEW.ex_order_id, NEW.settlement_id, NEW.delivery_id) <> 0)
        OR (v_kind = 'ORDER' AND NEW.order_id IS NULL)
        OR (v_kind = 'BID' AND NEW.bid_id IS NULL)
-       OR (v_kind = 'EX_ORDER' AND NEW.ex_order_id IS NULL) THEN
+       OR (v_kind = 'EX_ORDER' AND NEW.ex_order_id IS NULL)
+       OR (v_kind = 'SETTLEMENT' AND NEW.settlement_id IS NULL)
+       OR (v_kind = 'DELIVERY' AND NEW.delivery_id IS NULL) THEN
         RAISE EXCEPTION '% 类转移的业务引用不正确（应引用：%）', NEW.event_type, v_kind
             USING ERRCODE = '23514';
     END IF;
@@ -162,6 +164,8 @@ DECLARE
     v_sum        BIGINT;
     v_bad_shape  INTEGER;
     v_bad_amount INTEGER;
+    v_inflow     BIGINT;
+    v_self_users INTEGER;
 BEGIN
     SELECT t.event_type, e.min_legs, e.max_legs, e.amount_rule, e.order_origin,
            o.origin, o.price_snapshot_points AS price, o.buyer_id, l.seller_id,
@@ -195,8 +199,10 @@ BEGIN
                                OR (v_t.amount_rule = 'BID_AMOUNT'
                                    AND abs(b.delta_points) IS DISTINCT FROM v_t.bid_amount)
                                OR (v_t.amount_rule = 'EX_ORDER_HOLD'
-                                   AND abs(b.delta_points) IS DISTINCT FROM v_t.hold_amount))
-      INTO v_rows, v_sum, v_bad_shape, v_bad_amount
+                                   AND abs(b.delta_points) IS DISTINCT FROM v_t.hold_amount)),
+           COALESCE(SUM(b.delta_points) FILTER (WHERE b.delta_points > 0), 0),
+           COUNT(DISTINCT a.user_id) FILTER (WHERE r.party = 'SELF')
+      INTO v_rows, v_sum, v_bad_shape, v_bad_amount, v_inflow, v_self_users
       FROM hxy.balance_ledger b
       JOIN hxy.point_account a ON a.account_id = b.account_id
       LEFT JOIN hxy.transfer_rule r
@@ -215,6 +221,13 @@ BEGIN
     END IF;
     IF v_bad_shape > 0 THEN
         RAISE EXCEPTION '转移 %（%）有 % 条流水的账户或方向不符合记账规则', v_id, v_t.event_type, v_bad_shape
+            USING ERRCODE = '23514';
+    END IF;
+    IF v_self_users > 1 THEN
+        RAISE EXCEPTION '转移 %（%）只能在同一用户的账户之间进行', v_id, v_t.event_type USING ERRCODE = '23514';
+    END IF;
+    IF v_t.amount_rule = 'ORDER_INFLOW' AND v_inflow IS DISTINCT FROM v_t.price THEN
+        RAISE EXCEPTION '转移 %（%）的转入合计 % 与订单价格快照 % 不一致', v_id, v_t.event_type, v_inflow, v_t.price
             USING ERRCODE = '23514';
     END IF;
     IF v_bad_amount > 0 THEN
@@ -348,11 +361,21 @@ CREATE FUNCTION hxy.trg_ex_contract_guard() RETURNS TRIGGER
 LANGUAGE plpgsql AS $$
 BEGIN
     IF NEW.product_id <> OLD.product_id OR NEW.kind <> OLD.kind OR NEW.symbol <> OLD.symbol
-       OR NEW.delivery_at IS DISTINCT FROM OLD.delivery_at OR NEW.created_at <> OLD.created_at THEN
+       OR NEW.delivery_at IS DISTINCT FROM OLD.delivery_at OR NEW.last_trade_at IS DISTINCT FROM OLD.last_trade_at
+       OR NEW.created_at <> OLD.created_at THEN
         RAISE EXCEPTION '合约 % 的品种、类型、代码和交割日不可修改', OLD.symbol USING ERRCODE = '23514';
     END IF;
     IF OLD.status = 'DELIVERED' THEN
         RAISE EXCEPTION '合约 % 已交割完毕，不可修改', OLD.symbol USING ERRCODE = '23514';
+    END IF;
+    -- 状态只能前进：交易中 ⇄ 暂停 → 到期（停止交易）→ 已交割
+    IF NEW.status <> OLD.status AND NOT (
+           (OLD.status IN ('TRADING', 'HALTED') AND NEW.status IN ('TRADING', 'HALTED', 'EXPIRED'))
+        OR (OLD.status = 'EXPIRED' AND NEW.status = 'DELIVERED')) THEN
+        RAISE EXCEPTION '合约 % 不能从 % 变为 %', OLD.symbol, OLD.status, NEW.status USING ERRCODE = '23514';
+    END IF;
+    IF NEW.status IN ('EXPIRED', 'DELIVERED') AND OLD.kind = 'SPOT' THEN
+        RAISE EXCEPTION '现货合约没有到期与交割' USING ERRCODE = '23514';
     END IF;
     RETURN NEW;
 END $$;
@@ -391,7 +414,8 @@ CREATE TRIGGER ex_order_no_delete
 BEFORE DELETE ON hxy.ex_order
 FOR EACH ROW EXECUTE FUNCTION hxy.trg_reject_delete();
 
--- 成交写入时的不变量：同一合约的一买一卖；不同用户（防自成交）；卖价 ≤ 成交价 ≤ 买价。
+-- 成交写入时的不变量：同一合约的一买一卖；不同用户（防自成交）；卖价 ≤ 成交价 ≤ 买价；
+-- 现货成交必须生成实物订单，期货成交不生成（到期交割时才生成）。
 CREATE FUNCTION hxy.trg_ex_trade_insert() RETURNS TRIGGER
 LANGUAGE plpgsql AS $$
 DECLARE
@@ -412,6 +436,9 @@ BEGIN
     IF NEW.price > b.price OR NEW.price < s.price THEN
         RAISE EXCEPTION '成交价 % 不在 [卖价 %, 买价 %] 之间', NEW.price, s.price, b.price USING ERRCODE = '23514';
     END IF;
+    IF ((SELECT kind FROM hxy.ex_contract WHERE contract_id = NEW.contract_id) = 'SPOT') IS DISTINCT FROM (NEW.order_id IS NOT NULL) THEN
+        RAISE EXCEPTION '现货成交必须对应一张实物订单，期货成交不能对应订单' USING ERRCODE = '23514';
+    END IF;
     RETURN NEW;
 END $$;
 
@@ -425,6 +452,53 @@ FOR EACH ROW EXECUTE FUNCTION hxy.trg_reject_accounting_rewrite();
 
 CREATE TRIGGER ex_settlement_append_only
 BEFORE UPDATE OR DELETE ON hxy.ex_settlement
+FOR EACH ROW EXECUTE FUNCTION hxy.trg_reject_accounting_rewrite();
+
+-- =====================================================================
+-- T9 期货：持仓只属于期货合约；多空守恒（每个合约 SUM(net_qty) = 0，提交时检查）；交割记录只追加
+-- =====================================================================
+CREATE FUNCTION hxy.trg_ex_position_guard() RETURNS TRIGGER
+LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP = 'UPDATE' AND (NEW.user_id <> OLD.user_id OR NEW.contract_id <> OLD.contract_id) THEN
+        RAISE EXCEPTION '持仓的用户与合约不可修改' USING ERRCODE = '23514';
+    END IF;
+    IF TG_OP = 'INSERT' AND (SELECT kind FROM hxy.ex_contract WHERE contract_id = NEW.contract_id) <> 'FUTURES' THEN
+        RAISE EXCEPTION '只有期货合约才有持仓' USING ERRCODE = '23514';
+    END IF;
+    NEW.updated_at := clock_timestamp();
+    RETURN NEW;
+END $$;
+
+CREATE TRIGGER ex_position_guard
+BEFORE INSERT OR UPDATE ON hxy.ex_position
+FOR EACH ROW EXECUTE FUNCTION hxy.trg_ex_position_guard();
+
+CREATE TRIGGER ex_position_no_delete
+BEFORE DELETE ON hxy.ex_position
+FOR EACH ROW EXECUTE FUNCTION hxy.trg_reject_delete();
+
+-- 多空守恒：每成交一手，必有一方多一手、另一方空一手。一次撮合会先后改动双方的持仓，
+-- 中间状态不守恒，所以与复式记账一样推迟到提交时检查。
+CREATE FUNCTION hxy.trg_assert_open_interest_balanced() RETURNS TRIGGER
+LANGUAGE plpgsql AS $$
+DECLARE
+    v_sum BIGINT;
+BEGIN
+    SELECT COALESCE(SUM(net_qty), 0) INTO v_sum FROM hxy.ex_position WHERE contract_id = NEW.contract_id;
+    IF v_sum <> 0 THEN
+        RAISE EXCEPTION '合约 % 的多空持仓不守恒：净持仓合计为 %', NEW.contract_id, v_sum USING ERRCODE = '23514';
+    END IF;
+    RETURN NULL;
+END $$;
+
+CREATE CONSTRAINT TRIGGER ex_position_balanced
+AFTER INSERT OR UPDATE ON hxy.ex_position
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION hxy.trg_assert_open_interest_balanced();
+
+CREATE TRIGGER ex_delivery_append_only
+BEFORE UPDATE OR DELETE ON hxy.ex_delivery
 FOR EACH ROW EXECUTE FUNCTION hxy.trg_reject_accounting_rewrite();
 
 COMMIT;

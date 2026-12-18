@@ -4,6 +4,7 @@ import {
   ChevronLeft, Crown, Database, Flame, Gavel, Lock, Receipt, ShieldCheck, Timer, TrendingUp, Users, X,
 } from "lucide-react";
 import { get, post, type AuctionBid, type AuctionDetail } from "../api";
+import { ExchangeBridge } from "../bridge";
 import { useAuth } from "../auth";
 import { PhaseChip, RollingNumber, fmtRemain, splitDuration, useServerNow } from "../auction";
 import { CONDITION_LABEL, Cover, PageLoading, fmtTime, useAction } from "../ui";
@@ -416,6 +417,7 @@ export default function AuctionRoom() {
             <h2 className="mb-2 font-semibold text-slate-900">商品描述</h2>
             <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-600">{a.description || "卖家没有填写描述。"}</p>
             <Link to={`/listings/${a.listing_id}`} className="mt-3 inline-block text-sm text-brand-600 hover:underline">查看商品页 →</Link>
+            {a.exchange_ref && <div className="mt-4"><ExchangeBridge r={a.exchange_ref} compare={a.current_price_points ?? undefined} /></div>}
           </div>
         </div>
       </div>

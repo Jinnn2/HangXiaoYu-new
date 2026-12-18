@@ -38,6 +38,8 @@ export const LEDGER_EVENT: Record<string, string> = {
   GRANT: "注册赠送", PAYMENT: "付款托管", SETTLEMENT: "成交入账", REFUND: "退款",
   BID_HOLD: "出价冻结", BID_RELEASE: "出价退回", AUCTION_PAYMENT: "拍卖成交托管",
   SPOT_HOLD: "挂单冻结", SPOT_RELEASE: "挂单退回", SPOT_PAYMENT: "现货成交托管",
+  MARGIN_IN: "转入期货保证金", MARGIN_OUT: "期货保证金退回", VARIATION: "期货盯市结算", INSURANCE_FUND: "风险准备金注资",
+  INSURANCE_COVER: "穿仓补偿", DELIVERY_PAYMENT: "期货交割付款", DEFAULT_PENALTY: "交割违约罚没",
 };
 
 // ------------------------------------------------------------------ 格式化

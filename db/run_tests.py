@@ -1,7 +1,7 @@
 """航小鱼数据库自测运行器（Windows / macOS / Linux 通用）。
 
 在系统临时目录新建一个隔离的 PostgreSQL 实例（端口 55432、仅本机、无密码），
-安装 db/01~08、10、11，然后每个测试文件在一份全新的数据库副本里运行，最后做并发测试和演示数据检查。
+安装 db/01~08、10~13，然后每个测试文件在一份全新的数据库副本里运行，最后做并发测试和演示数据检查。
 结束后自动停止并删除该实例，不会连接或修改任何已有数据库。
 
 用法：
@@ -27,7 +27,7 @@ PORT = "55432"
 INSTALL_FILES = [
     "01_schema.sql", "02_indexes.sql", "03_triggers.sql", "04_functions_user.sql",
     "05_functions_listing.sql", "06_functions_valuation.sql", "07_functions_trade.sql",
-    "08_views.sql", "10_live.sql", "11_auction.sql", "12_exchange.sql",
+    "08_views.sql", "10_live.sql", "11_auction.sql", "12_exchange.sql", "13_futures.sql",
 ]
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
@@ -135,6 +135,14 @@ def concurrency_tests(c: Cluster) -> None:
     k = c.sql(db, f"SELECT hxy.ex_list_spot({admin}, hxy.ex_create_product({admin}, 'RACE', '并发测试品', 1, '件'), 100)")
     ask = c.sql(db, f"SELECT hxy.ex_place_order({k}, {s}, 'SELL', 'LIMIT', 100, 1)")
     c.sql(db, f"SELECT hxy.pay_order({o}, {b1}); SELECT hxy.mark_order_delivered({o}, {s});")
+    # 期货：Y 空 5 手 @100、保证金 100、只剩 10 可用，另挂一张不增加占用的买单；M 在 110 挂卖单等着被强平单吃掉
+    f = c.sql(db, f"SELECT hxy.ex_list_futures({admin}, (SELECT product_id FROM hxy.ex_product WHERE code = 'RACE'), 100, "
+                  "clock_timestamp() + interval '1 hour', clock_timestamp() + interval '2 hours', interval '1 hour', 'RACE-F')")
+    y = c.sql(db, "SELECT hxy_test.new_user('60004', 110)")
+    m = c.sql(db, "SELECT hxy_test.new_user('60005', 5000)")
+    c.sql(db, f"SELECT hxy.ex_place_order({f}, {y}, 'SELL', 'LIMIT', 100, 5); SELECT hxy.ex_place_order({f}, {m}, 'BUY', 'LIMIT', 100, 5);")
+    y_bid = c.sql(db, f"SELECT hxy.ex_place_order({f}, {y}, 'BUY', 'LIMIT', 90, 1)")
+    c.sql(db, f"SELECT hxy.ex_place_order({f}, {m}, 'SELL', 'LIMIT', 110, 5)")
 
     def race(name: str, first: str, second: str, check: str) -> None:
         p1 = c.start_session(db, f"BEGIN; {first}; SELECT pg_sleep(2); COMMIT;")
@@ -174,6 +182,17 @@ def concurrency_tests(c: Cluster) -> None:
     race("买家吃单与卖家撤单同时发生（咨询锁串行化撮合）",
          f"SELECT hxy.ex_place_order({k}, {b1}, 'BUY', 'LIMIT', 100, 1)", f"SELECT hxy.ex_cancel_order({ask}, {s})",
          f"SELECT count(*) = 1 AND hxy_test.books_balanced() FROM hxy.ex_trade WHERE sell_order_id = {ask}")
+    # 期货结算触发强平（撤掉 Y 的挂单并市价平仓）与 Y 撤自己的挂单同时发生：撤单等待咨询锁，随后看到挂单已被撤销
+    race("期货盯市结算强平与用户撤单同时发生",
+         f"SELECT pg_advisory_xact_lock(7101, {f}); "
+         f"UPDATE hxy.ex_contract SET prev_settle_price = 110 WHERE contract_id = {f}; "
+         f"WITH s AS (INSERT INTO hxy.ex_settlement (contract_id, price, volume, settled_at) "
+         f"VALUES ({f}, 110, 0, clock_timestamp()) RETURNING settlement_id) "
+         f"SELECT hxy.ex_settle_futures({f}, (SELECT settlement_id FROM s), TRUE)",
+         f"SELECT hxy.ex_cancel_order({y_bid}, {y})",
+         f"SELECT hxy_test.net({y}, {f}) = 0 AND hxy_test.books_balanced() "
+         f"AND (SELECT count(*) FROM hxy.ex_order WHERE user_id = {y} AND source = 'LIQUIDATION' AND status = 'FILLED') = 1 "
+         f"AND NOT EXISTS (SELECT 1 FROM hxy.ex_position GROUP BY contract_id HAVING SUM(net_qty) <> 0)")
 
 
 def main() -> None:

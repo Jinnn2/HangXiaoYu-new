@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { ArrowRight, SearchX, Sparkles, TrendingUp } from "lucide-react";
-import { get, type Category, type Listing } from "../api";
+import { ArrowRight, CandlestickChart, Gavel, SearchX, Sparkles, Store, TrendingUp } from "lucide-react";
+import { get, type AuctionStats, type Category, type Listing } from "../api";
 import ListingCard from "../ListingCard";
 import { Empty, Spinner } from "../ui";
 
@@ -23,10 +23,16 @@ export default function Home() {
   const [market, setMarket] = useState<MarketRow[]>([]);
   const [data, setData] = useState<{ items: Listing[]; total: number } | null>(null);
   const [page, setPage] = useState(1);
+  const [ways, setWays] = useState<{ live: number; contracts: number; turnover: number } | null>(null);
 
   useEffect(() => {
     get<Category[]>("/categories").then(setCategories);
     get<MarketRow[]>("/market/categories").then(setMarket);
+    Promise.all([
+      get<AuctionStats>("/auctions/stats"),
+      get<{ stats: { spot_count: number; futures_count: number; turnover_24h: number } }>("/exchange/overview"),
+    ]).then(([a, e]) => setWays({ live: a.live_count, contracts: e.stats.spot_count + e.stats.futures_count, turnover: Number(e.stats.turnover_24h) }))
+      .catch(() => setWays(null));
   }, []);
 
   useEffect(() => { setPage(1); }, [q, category, sort]);
@@ -77,6 +83,24 @@ export default function Home() {
               ))}
             </div>
           </div>
+        </section>
+      )}
+      {!q && (
+        <section className="grid gap-3 sm:grid-cols-3">
+          {[
+            { to: "/", icon: Store, title: "一口价", sub: "卖家定价，买家下单付款", stat: `${onSale} 件在售`, kind: "acc-market", active: true },
+            { to: "/auctions", icon: Gavel, title: "拍卖 · 价高者得", sub: "出价冻结，被超越即退回；最后 60 秒出价顺延", stat: ways ? `${ways.live} 场进行中` : "—", kind: "acc-auction" },
+            { to: "/exchange", icon: CandlestickChart, title: "交易所 · 撮合成交", sub: "现货立即交割，期货保证金交易、到期交割", stat: ways ? `${ways.contracts} 个合约 · 24h 成交 ${ways.turnover.toLocaleString()}` : "—", kind: "acc-exchange" },
+          ].map((w) => (
+            <Link key={w.to} to={w.to} className={`card group flex items-start gap-3 p-4 transition hover:-translate-y-0.5 hover:shadow-lift ${w.active ? "ring-2 ring-brand-200" : ""}`}>
+              <span className={`grid size-10 shrink-0 place-items-center rounded-xl text-white ${w.kind === "acc-market" ? "bg-acc-market" : w.kind === "acc-auction" ? "bg-acc-auction" : "bg-acc-exchange"}`}><w.icon className="size-5" /></span>
+              <div className="min-w-0 flex-1">
+                <p className="flex items-center justify-between font-semibold text-slate-900">{w.title}<ArrowRight className="size-4 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-brand-500" /></p>
+                <p className="mt-0.5 text-xs text-slate-500">{w.sub}</p>
+                <p className="mt-1.5 text-xs font-semibold text-slate-700">{w.stat}</p>
+              </div>
+            </Link>
+          ))}
         </section>
       )}
 
